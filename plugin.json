@@ -1,0 +1,27 @@
+{
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
+  "name": "baidu-netdisk",
+  "displayName": "Baidu Netdisk",
+  "version": "1.0.0",
+  "description": "百度网盘 Antigravity 插件：提供可视化设置与网盘管理界面，支持本地 4MB 分片上传、文件管理、搜索、容量查询及官方云端 SSE 桥接。",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "打开百度网盘可视化设置界面并检查连接状态",
+    "查看我的百度网盘空间容量和根目录文件列表",
+    "将本地文件上传到百度网盘指定目录"
+  ],
+  "author": {
+    "name": "Xjz616",
+    "url": "https://github.com/Xjz616"
+  },
+  "homepage": "https://github.com/Xjz616/baidudesk_antigravity_mcp-connect",
+  "repository": "https://github.com/Xjz616/baidudesk_antigravity_mcp-connect",
+  "license": "MIT",
+  "keywords": [
+    "baidu-netdisk",
+    "netdisk",
+    "cloud-storage",
+    "mcp",
+    "mcp-app"
+  ]
+}

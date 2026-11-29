@@ -1,0 +1,17 @@
+{
+  "name": "baidu-netdisk-antigravity-plugin",
+  "version": "1.0.0",
+  "description": "Baidu Netdisk Antigravity plugin with visual settings UI",
+  "type": "module",
+  "license": "MIT",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "node --test test/server.test.mjs",
+    "install:local": "node scripts/install-local.mjs"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/ext-apps": "latest",
+    "@modelcontextprotocol/sdk": "latest",
+    "esbuild": "latest"
+  }
+}

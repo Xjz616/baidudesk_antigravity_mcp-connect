@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>百度网盘 · 可视化设置与管理</title>
+  <style>/*__INLINE_CSS__*/</style>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="header">
+      <div class="brand">
+        <div class="brand-icon">盘</div>
+        <div>
+          <h1>百度网盘 · 插件控制中心</h1>
+          <p>支持本地 4MB 分片上传、文件管理与官方云端 SSE 桥接</p>
+        </div>
+      </div>
+      <span id="status-badge" class="badge warn">正在读取配置…</span>
+    </header>
+
+    <nav class="tabs" role="tablist">
+      <button class="tab-btn active" data-tab="settings" role="tab">连接与设置</button>
+      <button class="tab-btn" data-tab="browser" role="tab">网盘浏览</button>
+      <button class="tab-btn" data-tab="tools" role="tab">工具与诊断</button>
+    </nav>
+
+    <!-- Tab 1: 连接与设置 -->
+    <section id="tab-settings" class="tab-panel active">
+      <div class="card" id="account-card">
+        <div class="card-title">
+          <span>账号与空间状态</span>
+          <button id="btn-test-conn" class="btn">测试连接</button>
+        </div>
+        <div id="account-summary" class="hint">点击「测试连接」验证当前 Access Token 并拉取账号与容量信息。</div>
+        <div id="quota-box" style="display:none;">
+          <div class="row" style="justify-content:space-between; margin-bottom:6px;">
+            <span id="quota-user" style="font-weight:600;"></span>
+            <span id="quota-text" class="hint"></span>
+          </div>
+          <div class="progress-wrap"><div id="quota-bar" class="progress-bar"></div></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">
+          <span>授权与 Access Token</span>
+          <div class="row">
+            <button id="btn-oauth" class="btn">1. 发起百度授权</button>
+            <button id="btn-auth-manage" class="btn">授权管理</button>
+          </div>
+        </div>
+        <div class="hint">
+          点击「发起百度授权」在浏览器中登录并同意授权，复制跳转地址栏中的 <code>access_token=...</code> 粘贴到下方保存即可。
+        </div>
+        <div class="field">
+          <label for="input-token">Access Token（当前状态：<span id="token-status">未配置</span>）</label>
+          <div class="input-group">
+            <input id="input-token" type="password" placeholder="粘贴新的 Access Token（留空则保持已保存的 Token 不变）" autocomplete="off" />
+            <button id="btn-toggle-token" class="btn" type="button">显示</button>
+            <button id="btn-clear-token" class="btn danger" type="button">清除</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title"><span>上传与云端桥接设置</span></div>
+        <div class="grid-2">
+          <div class="field">
+            <label for="input-remote-dir">默认上传目录</label>
+            <input id="input-remote-dir" type="text" placeholder="/来自：mcp_server" />
+            <span class="hint">未指定 remote_path 时自动上传到此目录</span>
+          </div>
+          <div class="field">
+            <label for="select-chunk-size">分片大小（MB）</label>
+            <select id="select-chunk-size">
+              <option value="4">4 MB（百度官方默认）</option>
+              <option value="8">8 MB</option>
+              <option value="16">16 MB</option>
+              <option value="32">32 MB</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="select-retries">分片失败最大重试次数</label>
+            <select id="select-retries">
+              <option value="1">1 次</option>
+              <option value="2">2 次</option>
+              <option value="3">3 次（推荐）</option>
+              <option value="4">4 次</option>
+              <option value="5">5 次</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="select-rtype">重名文件处理策略 (rtype)</label>
+            <select id="select-rtype">
+              <option value="3">3 - 自动覆盖（推荐）</option>
+              <option value="1">1 - 路径冲突自动重命名</option>
+              <option value="2">2 - 块不同才重命名</option>
+              <option value="0">0 - 不重命名（冲突报错）</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="switch-row">
+          <div>
+            <div style="font-weight:500;">启用官方云端 SSE 桥接</div>
+            <div class="hint">开启后额外提供语义检索、URL 离线上传、文本上传与创建分享链接工具</div>
+          </div>
+          <input id="check-sse" type="checkbox" style="width:18px;height:18px;cursor:pointer;" />
+        </div>
+
+        <div class="field">
+          <label for="input-sse-url">官方云端 SSE 端点</label>
+          <input id="input-sse-url" type="text" placeholder="https://mcp-pan.baidu.com/sse" />
+        </div>
+
+        <div class="row" style="justify-content:space-between;">
+          <span class="hint">配置保存在独立持久化目录，Antigravity 更新不会清除。</span>
+          <button id="btn-save" class="btn primary">保存设置</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Tab 2: 网盘浏览 -->
+    <section id="tab-browser" class="tab-panel">
+      <div class="card">
+        <div class="row" style="justify-content:space-between;">
+          <div class="row">
+            <button id="btn-up-dir" class="btn">上级目录</button>
+            <span id="current-dir" class="mono">/</span>
+          </div>
+          <div class="row">
+            <input id="input-search" type="text" placeholder="搜索文件名关键词…" style="padding:6px 10px;border-radius:7px;border:1px solid var(--border-primary);background:var(--bg-primary);color:var(--text-primary);" />
+            <button id="btn-search" class="btn">搜索</button>
+            <button id="btn-mkdir" class="btn">新建文件夹</button>
+            <button id="btn-refresh-files" class="btn">刷新</button>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>名称</th>
+                <th style="width:90px;">大小</th>
+                <th style="width:150px;">修改时间</th>
+              </tr>
+            </thead>
+            <tbody id="file-tbody">
+              <tr><td colspan="3" class="hint">切换到此标签页或点击「刷新」加载网盘文件…</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- Tab 3: 工具与诊断 -->
+    <section id="tab-tools" class="tab-panel">
+      <div class="card">
+        <div class="card-title"><span>持久化与版本隔离信息</span></div>
+        <div class="field">
+          <label>持久化数据目录 (PLUGIN_DATA)</label>
+          <div id="diag-datadir" class="mono">-</div>
+        </div>
+        <div class="field">
+          <label>配置文件路径</label>
+          <div id="diag-settings-path" class="mono">-</div>
+        </div>
+        <div class="hint">
+          本插件安装于用户全局配置目录 <code>~/.gemini/config/plugins/baidu-netdisk</code>，配置数据独立存放于 <code>PLUGIN_DATA</code>，不依赖外部 Python 环境，Antigravity 客户端或 CLI 更新不会覆盖插件与设置。
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title"><span>已注册 MCP 工具列表</span></div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th style="width:190px;">工具名称</th>
+                <th style="width:95px;">来源</th>
+                <th>说明</th>
+              </tr>
+            </thead>
+            <tbody id="tools-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <div id="toast" class="toast"></div>
+  <script>/*__INLINE_JS__*/</script>
+</body>
+</html>
