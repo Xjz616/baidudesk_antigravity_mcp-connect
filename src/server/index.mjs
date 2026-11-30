@@ -10,6 +10,7 @@ import {
   ReadResourceRequestSchema,
 } from '@modelcontextprotocol/sdk/types.js';
 import { BaiduNetdiskClient } from './baidu-api.mjs';
+import { PullManager, PullTaskStore } from './pull-manager.mjs';
 import { resolveDataDir, SettingsStore } from './settings.mjs';
 import { CLOUD_TOOL_DEFS, SseBridgeManager } from './sse-bridge.mjs';
 
@@ -261,6 +262,42 @@ export const MODEL_TOOL_DEFS = [
       required: ['local_file_path'],
     },
   },
+  {
+    name: 'smart_pull_to_workspace',
+    description:
+      '智能拉取百度网盘文件或目录到本地工作目录（按文件体积自动分流）：小于等于阈值的小文件通过 OpenAPI 流式直拉；超过阈值的大文件自动云端归集到临时队列目录并生成待搬运任务，交由桌面客户端下载后配合 sync_staged_downloads 搬运。',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        remote_paths: {
+          type: 'array',
+          items: { type: 'string' },
+          description: '网盘文件或目录绝对路径数组（可混合传入多个分散文件或目录）',
+        },
+        local_dir: { type: 'string', description: '本地工作目录绝对路径' },
+        recursive: { type: 'boolean', description: '目录是否递归展开，默认 true', default: true },
+        max_direct_mb: { type: 'number', description: '可选，覆盖单文件直拉体积上限（MB）' },
+        conflict_strategy: {
+          type: 'string',
+          enum: ['skip', 'overwrite', 'rename'],
+          description: '可选，覆盖本地重名策略（默认沿用设置）',
+        },
+      },
+      required: ['remote_paths', 'local_dir'],
+    },
+  },
+  {
+    name: 'sync_staged_downloads',
+    description:
+      '检测百度网盘桌面客户端下载目录中的已完成大文件（自动跳过 .baiduyun.p.downloading 等未完成临时文件并校验大小），按配置搬运到对应工作目录。',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        task_id: { type: 'string', description: '可选，指定任务 ID；不传则扫描全部待完成任务' },
+        wait_seconds: { type: 'number', description: '可选，短时轮询等待秒数（0~60，默认 0）', default: 0 },
+      },
+    },
+  },
 ];
 
 export const APP_ONLY_TOOL_DEFS = [
@@ -284,6 +321,11 @@ export const APP_ONLY_TOOL_DEFS = [
         enableSseBridge: { type: 'boolean' },
         sseEndpoint: { type: 'string' },
         oauthClientId: { type: 'string' },
+        directDownloadMaxMb: { type: 'number' },
+        localConflictStrategy: { type: 'string', enum: ['skip', 'overwrite', 'rename'] },
+        clientDownloadDir: { type: 'string' },
+        cloudQueueRoot: { type: 'string' },
+        clientMoveMode: { type: 'string', enum: ['move', 'copy'] },
       },
     },
     _meta: { ui: { visibility: ['app'] } },
@@ -316,6 +358,43 @@ export const APP_ONLY_TOOL_DEFS = [
     },
     _meta: { ui: { visibility: ['app'] } },
   },
+  {
+    name: 'app_smart_pull',
+    description: '在可视化界面中触发智能拉取到工作目录。',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        remote_paths: { type: 'array', items: { type: 'string' } },
+        local_dir: { type: 'string' },
+        recursive: { type: 'boolean', default: true },
+      },
+      required: ['remote_paths', 'local_dir'],
+    },
+    _meta: { ui: { visibility: ['app'] } },
+  },
+  {
+    name: 'app_sync_staged_downloads',
+    description: '在可视化界面中触发检查并搬运已完成的大文件下载任务。',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        task_id: { type: 'string' },
+      },
+    },
+    _meta: { ui: { visibility: ['app'] } },
+  },
+  {
+    name: 'app_remove_pull_task',
+    description: '移除一条大文件搬运任务记录。',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        task_id: { type: 'string' },
+      },
+      required: ['task_id'],
+    },
+    _meta: { ui: { visibility: ['app'] } },
+  },
 ];
 
 export function createBaiduNetdiskServer({
@@ -323,10 +402,12 @@ export function createBaiduNetdiskServer({
   apiClient = new BaiduNetdiskClient(),
 } = {}) {
   const settingsStore = new SettingsStore(dataDir);
+  const taskStore = new PullTaskStore(dataDir);
+  const pullManager = new PullManager({ settingsStore, apiClient, taskStore });
   const sseBridge = new SseBridgeManager(settingsStore);
 
   const server = new Server(
-    { name: 'baidu-netdisk', version: '1.0.0' },
+    { name: 'baidu-netdisk', version: '1.1.0' },
     { capabilities: { tools: {}, resources: {} } }
   );
 
@@ -335,6 +416,7 @@ export function createBaiduNetdiskServer({
   function buildAppStatePayload(extra = {}) {
     return {
       settings: settingsStore.getPublicSettings(),
+      pullTasks: taskStore.listTasks(),
       localTools: MODEL_TOOL_DEFS.filter((t) => t.name !== 'open_baidu_netdisk_settings').map((t) => ({
         name: t.name,
         description: t.description,
@@ -464,6 +546,34 @@ export function createBaiduNetdiskServer({
         return okResult(`已加载目录 ${args.dir || '/'}`, data);
       }
 
+      if (name === 'app_smart_pull') {
+        const result = await pullManager.smartPullToWorkspace({
+          remotePaths: args.remote_paths,
+          localDir: args.local_dir,
+          recursive: args.recursive !== false,
+        });
+        return okResult(
+          `拉取完成：直拉成功 ${result.small_files.succeeded.length}、跳过 ${result.small_files.skipped.length}、失败 ${result.small_files.failed.length}；大文件归集 ${result.summary.large_files_count} 个。`,
+          buildAppStatePayload({ pullResult: result })
+        );
+      }
+
+      if (name === 'app_sync_staged_downloads') {
+        const syncResult = await pullManager.syncStagedDownloads({
+          taskId: args.task_id,
+          waitSeconds: 0,
+        });
+        return okResult(
+          `同步搬运完成：搬运 ${syncResult.moved.length}、跳过 ${syncResult.skipped.length}、下载中 ${syncResult.downloading.length}、未找到 ${syncResult.missing.length}。`,
+          buildAppStatePayload({ syncResult })
+        );
+      }
+
+      if (name === 'app_remove_pull_task') {
+        taskStore.removeTask(args.task_id);
+        return okResult('已移除任务记录', buildAppStatePayload());
+      }
+
       // 官方云端 SSE 桥接工具
       if (cloudToolNames.has(name)) {
         return await sseBridge.callRemoteTool(name, args);
@@ -537,6 +647,23 @@ export function createBaiduNetdiskServer({
             return errResult(data.message, data);
           }
           return okResult(JSON.stringify(data, null, 2), data);
+        }
+        case 'smart_pull_to_workspace': {
+          const result = await pullManager.smartPullToWorkspace({
+            remotePaths: args.remote_paths,
+            localDir: args.local_dir,
+            recursive: args.recursive !== false,
+            maxDirectMb: args.max_direct_mb,
+            conflictStrategy: args.conflict_strategy,
+          });
+          return okResult(JSON.stringify(result, null, 2), result);
+        }
+        case 'sync_staged_downloads': {
+          const result = await pullManager.syncStagedDownloads({
+            taskId: args.task_id,
+            waitSeconds: args.wait_seconds || 0,
+          });
+          return okResult(JSON.stringify(result, null, 2), result);
         }
         default:
           return errResult(`未知工具: ${name}`);

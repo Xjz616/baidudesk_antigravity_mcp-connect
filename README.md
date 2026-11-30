@@ -9,8 +9,8 @@
    - 提供一键跳转百度 OAuth 授权、Access Token 掩码管理、实时连接测试、账号与容量进度条、分片与重名策略配置、云端 SSE 开关与可视化目录浏览器。
    - 自动跟随 Antigravity 浅色/深色主题。
 
-2. **双引擎完整能力（14 个本地 OpenAPI 工具 + 4 个官方云端 SSE 桥接工具）**
-   - **本地直连 OpenAPI**：`upload_file`（4MB+ 自动分片、MD5 校验、秒传与指数退避重试）、`user_info`、`get_quota`、`file_list`、`file_doc_list`、`file_image_list`、`file_video_list`、`file_meta`、`file_keyword_search`、`make_dir`、`file_copy`、`file_move`、`file_rename`、`file_del`。
+2. **双引擎完整能力（16 个本地 OpenAPI 工具 + 4 个官方云端 SSE 桥接工具）**
+   - **本地直连 OpenAPI**：`upload_file`（4MB+ 自动分片、MD5 校验、秒传与指数退避重试）、`smart_pull_to_workspace`（智能拉取与大小文件自动分流）、`sync_staged_downloads`（扫描桌面端下载目录并校验搬运）、`user_info`、`get_quota`、`file_list`、`file_doc_list`、`file_image_list`、`file_video_list`、`file_meta`、`file_keyword_search`、`make_dir`、`file_copy`、`file_move`、`file_rename`、`file_del`。
    - **官方云端 SSE 桥接（按需开关）**：`file_semantics_search`、`file_upload_by_url`、`file_upload_by_text`、`file_sharelink_set`。
 
 3. **Antigravity 更新不影响插件使用**
@@ -44,3 +44,24 @@ npm run install:local
 3. 复制浏览器跳转地址栏中的 `access_token=...` 参数值，粘贴到设置界面的输入框中，点击 **「保存设置」** 与 **「测试连接」** 即可热生效。
 
 > 个人体验授权与管理参考官方仓库说明：[baidu-netdisk/mcp](https://github.com/baidu-netdisk/mcp)。如需长期稳定使用，建议在百度网盘开放平台申请企业开发者应用。
+
+## 智能拉取到工作目录（大小文件自动分流）
+
+当需要从百度网盘拉取单个文件、多个分散文件或整个目录到本地工作目录时，插件会自动按文件大小分流：
+
+1. **小文件（<= 体积上限，默认 50 MB）**：通过 OpenAPI `dlink` 直链（自动跟随 302 并携带 `User-Agent: pan.baidu.com`）流式下载到本地工作目录，支持断点清理、超时保护与指数退避重试。
+2. **大文件（> 体积上限）**：自动在云端归集根目录（默认 `/_antigravity_download_queue/task_...`）创建任务子目录并云端秒复制归集，同时生成网页端直达链接与持久化搬运任务（`${PLUGIN_DATA}/pull-tasks.json`）。
+3. **客户端下载与自动搬运**：
+   - 在设置页填写 **「百度网盘桌面端固定本地下载目录」**（如 `D:\BaiduNetdiskDownload`）。
+   - 使用百度网盘桌面客户端下载云端归集目录。
+   - 在浏览器「大文件待搬运任务」点击 **「一键检查并搬运已完成文件」**（或让 Agent 调用 `sync_staged_downloads`），插件会自动跳过 `.baiduyun.p.downloading` / `.downloading` / `.tmp` 临时文件并校验文件大小一致后，按设置的 `move` / `copy` 模式搬运到目标工作目录。
+
+### 新增持久化配置项
+
+| 配置项 | 默认值 | 说明 |
+| :--- | :--- | :--- |
+| `directDownloadMaxMb` | `50` | 单文件直拉体积上限（MB） |
+| `localConflictStrategy` | `skip` | 本地重名文件处理策略：`skip`（跳过）/ `rename`（追加序号）/ `overwrite`（覆盖） |
+| `clientDownloadDir` | `""` | 百度网盘桌面端固定本地下载目录 |
+| `cloudQueueRoot` | `/_antigravity_download_queue` | 云端临时归集根目录 |
+| `clientMoveMode` | `move` | 本地搬运方式：`move`（移动，支持跨盘符）/ `copy`（复制） |

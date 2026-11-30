@@ -1,6 +1,8 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 import { DEFAULT_REMOTE_DIR, normalizeRemoteDir } from './settings.mjs';
 
 const ERRNO_MESSAGES = {
@@ -392,5 +394,97 @@ export class BaiduNetdiskClient {
     } finally {
       fs.closeSync(fd);
     }
+  }
+
+  async listAllInDir(token, dir = '/') {
+    const items = [];
+    const pageSize = 1000;
+    for (let page = 1; page <= 100; page++) {
+      const res = await this.fileList(token, { dir, page, num: pageSize });
+      const list = Array.isArray(res?.list) ? res.list : [];
+      items.push(...list);
+      if (list.length < pageSize) break;
+    }
+    return items;
+  }
+
+  async downloadFileByDlink(
+    token,
+    { dlink, destPath, timeoutMs = 120000, maxRetries = 3 } = {}
+  ) {
+    const accessToken = this.#assertToken(token);
+    if (!dlink || !String(dlink).trim()) {
+      throw new BaiduApiError('缺少文件直链 dlink', 2);
+    }
+    if (!destPath) {
+      throw new BaiduApiError('缺少本地目标路径 destPath', 2);
+    }
+
+    const baseUrl = new URL(String(dlink).trim());
+    if (!baseUrl.searchParams.has('access_token')) {
+      baseUrl.searchParams.set('access_token', accessToken);
+    }
+
+    const retriesLimit = Math.max(1, Number(maxRetries) || 3);
+    let lastErr = null;
+
+    for (let attempt = 0; attempt < retriesLimit; attempt++) {
+      const tmpPath = `${destPath}.agydownload.tmp.${process.pid}.${Date.now()}`;
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(new Error(`下载超时 (${timeoutMs}ms)`)), timeoutMs);
+
+      try {
+        let currentUrl = baseUrl.toString();
+        let res = null;
+        for (let hop = 0; hop < 5; hop++) {
+          res = await this.fetch(currentUrl, {
+            method: 'GET',
+            redirect: 'manual',
+            headers: { 'User-Agent': 'pan.baidu.com' },
+            signal: controller.signal,
+          });
+          if ([301, 302, 303, 307, 308].includes(res.status)) {
+            const loc = res.headers?.get?.('location');
+            if (!loc) {
+              throw new BaiduApiError(`重定向响应缺少 Location (HTTP ${res.status})`);
+            }
+            currentUrl = new URL(loc, currentUrl).toString();
+            continue;
+          }
+          break;
+        }
+
+        if (!res || !res.ok) {
+          throw new BaiduApiError(`文件直链下载失败 (HTTP ${res?.status ?? 'unknown'})`);
+        }
+
+        fs.mkdirSync(path.dirname(destPath), { recursive: true });
+        if (res.body && typeof res.body.getReader === 'function') {
+          await pipeline(Readable.fromWeb(res.body), fs.createWriteStream(tmpPath));
+        } else {
+          const ab = await res.arrayBuffer();
+          fs.writeFileSync(tmpPath, Buffer.from(ab));
+        }
+
+        const stat = fs.statSync(tmpPath);
+        fs.renameSync(tmpPath, destPath);
+        return { bytesWritten: stat.size };
+      } catch (err) {
+        lastErr = err;
+        try {
+          if (fs.existsSync(tmpPath)) fs.unlinkSync(tmpPath);
+        } catch {
+          // 忽略清理失败
+        }
+        if (attempt < retriesLimit - 1) {
+          const backoffMs = 800 * 2 ** attempt + Math.floor(Math.random() * 300);
+          await this.sleep(backoffMs);
+        }
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+
+    throw lastErr || new BaiduApiError('文件直链下载失败');
   }
 }

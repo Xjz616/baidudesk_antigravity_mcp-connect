@@ -3262,8 +3262,8 @@ var require_utils = __commonJS({
       }
       return ind;
     }
-    function removeDotSegments(path4) {
-      let input = path4;
+    function removeDotSegments(path5) {
+      let input = path5;
       const output = [];
       let nextSlash = -1;
       let len = 0;
@@ -3337,11 +3337,11 @@ var require_utils = __commonJS({
       }
       return output.join("");
     }
-    function removeDotSegmentsRelative(path4) {
-      if (path4 === "" || path4[0] === "/") {
-        return removeDotSegments(path4);
+    function removeDotSegmentsRelative(path5) {
+      if (path5 === "" || path5[0] === "/") {
+        return removeDotSegments(path5);
       }
-      const segments = path4.split("/");
+      const segments = path5.split("/");
       const last = segments.length - 1;
       const output = [];
       let trailingDirectory = false;
@@ -3704,8 +3704,8 @@ var require_schemes = __commonJS({
       }
       if (wsComponent.resourceName) {
         const queryIndex = wsComponent.resourceName.indexOf("?");
-        const path4 = queryIndex === -1 ? wsComponent.resourceName : wsComponent.resourceName.slice(0, queryIndex);
-        wsComponent.path = path4 && path4 !== "/" ? path4 : void 0;
+        const path5 = queryIndex === -1 ? wsComponent.resourceName : wsComponent.resourceName.slice(0, queryIndex);
+        wsComponent.path = path5 && path5 !== "/" ? path5 : void 0;
         wsComponent.query = queryIndex === -1 ? void 0 : wsComponent.resourceName.slice(queryIndex + 1);
         wsComponent.resourceName = void 0;
       }
@@ -7242,12 +7242,12 @@ var require_dist = __commonJS({
         throw new Error(`Unknown format "${name}"`);
       return f;
     };
-    function addFormats(ajv, list, fs4, exportName) {
+    function addFormats(ajv, list, fs5, exportName) {
       var _a3;
       var _b;
       (_a3 = (_b = ajv.opts.code).formats) !== null && _a3 !== void 0 ? _a3 : _b.formats = (0, codegen_1._)`require("ajv-formats/dist/formats").${exportName}`;
       for (const f of list)
-        ajv.addFormat(f, fs4[f]);
+        ajv.addFormat(f, fs5[f]);
     }
     module.exports = exports = formatsPlugin;
     Object.defineProperty(exports, "__esModule", { value: true });
@@ -7256,8 +7256,8 @@ var require_dist = __commonJS({
 });
 
 // src/server/index.mjs
-import fs3 from "node:fs";
-import path3 from "node:path";
+import fs4 from "node:fs";
+import path4 from "node:path";
 import { fileURLToPath } from "node:url";
 
 // node_modules/zod/v4/core/util.js
@@ -7497,10 +7497,10 @@ function mergeDefs(...defs) {
 function cloneDef(schema) {
   return mergeDefs(schema._zod.def);
 }
-function getElementAtPath(obj, path4) {
-  if (!path4)
+function getElementAtPath(obj, path5) {
+  if (!path5)
     return obj;
-  return path4.reduce((acc, key) => acc?.[key], obj);
+  return path5.reduce((acc, key) => acc?.[key], obj);
 }
 function promiseAllObject(promisesObj) {
   const keys = Object.keys(promisesObj);
@@ -7840,11 +7840,11 @@ function explicitlyAborted(x, startIndex = 0) {
   }
   return false;
 }
-function prefixIssues(path4, issues) {
+function prefixIssues(path5, issues) {
   return issues.map((iss) => {
     var _a3;
     (_a3 = iss).path ?? (_a3.path = []);
-    iss.path.unshift(path4);
+    iss.path.unshift(path5);
     return iss;
   });
 }
@@ -8305,16 +8305,16 @@ function flattenError(error2, mapper = (issue2) => issue2.message) {
 }
 function formatError(error2, mapper = (issue2) => issue2.message) {
   const fieldErrors = { _errors: [] };
-  const processError = (error3, path4 = []) => {
+  const processError = (error3, path5 = []) => {
     for (const issue2 of error3.issues) {
       if (issue2.code === "invalid_union" && issue2.errors.length) {
-        issue2.errors.map((issues) => processError({ issues }, [...path4, ...issue2.path]));
+        issue2.errors.map((issues) => processError({ issues }, [...path5, ...issue2.path]));
       } else if (issue2.code === "invalid_key") {
-        processError({ issues: issue2.issues }, [...path4, ...issue2.path]);
+        processError({ issues: issue2.issues }, [...path5, ...issue2.path]);
       } else if (issue2.code === "invalid_element") {
-        processError({ issues: issue2.issues }, [...path4, ...issue2.path]);
+        processError({ issues: issue2.issues }, [...path5, ...issue2.path]);
       } else {
-        const fullpath = [...path4, ...issue2.path];
+        const fullpath = [...path5, ...issue2.path];
         if (fullpath.length === 0) {
           fieldErrors._errors.push(mapper(issue2));
         } else {
@@ -17267,6 +17267,8 @@ var StdioServerTransport = class {
 import crypto from "node:crypto";
 import fs2 from "node:fs";
 import path2 from "node:path";
+import { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
 
 // src/server/settings.mjs
 import fs from "node:fs";
@@ -17275,6 +17277,7 @@ import path from "node:path";
 var DEFAULT_OAUTH_CLIENT_ID = "QHOuRXiepJBMjtk0esLhrPoNlQyYd0mF";
 var DEFAULT_SSE_ENDPOINT = "https://mcp-pan.baidu.com/sse";
 var DEFAULT_REMOTE_DIR = "/\u6765\u81EA\uFF1Amcp_server";
+var DEFAULT_CLOUD_QUEUE_ROOT = "/_antigravity_download_queue";
 var DEFAULT_SETTINGS = {
   accessToken: "",
   defaultRemoteDir: DEFAULT_REMOTE_DIR,
@@ -17284,6 +17287,11 @@ var DEFAULT_SETTINGS = {
   enableSseBridge: true,
   sseEndpoint: DEFAULT_SSE_ENDPOINT,
   oauthClientId: DEFAULT_OAUTH_CLIENT_ID,
+  directDownloadMaxMb: 50,
+  localConflictStrategy: "skip",
+  clientDownloadDir: "",
+  cloudQueueRoot: DEFAULT_CLOUD_QUEUE_ROOT,
+  clientMoveMode: "move",
   updatedAt: ""
 };
 function resolveDataDir(argv = process.argv, env = process.env) {
@@ -17375,6 +17383,28 @@ var SettingsStore = class {
     if (typeof patch.oauthClientId === "string" && patch.oauthClientId.trim()) {
       next.oauthClientId = patch.oauthClientId.trim();
     }
+    if (patch.directDownloadMaxMb !== void 0) {
+      next.directDownloadMaxMb = clampInt(patch.directDownloadMaxMb, 1, 2048, base.directDownloadMaxMb);
+    }
+    if (typeof patch.localConflictStrategy === "string") {
+      const s = patch.localConflictStrategy.trim().toLowerCase();
+      if (["skip", "overwrite", "rename"].includes(s)) {
+        next.localConflictStrategy = s;
+      }
+    }
+    if (typeof patch.clientDownloadDir === "string") {
+      next.clientDownloadDir = patch.clientDownloadDir.trim().replace(/^["']|["']$/g, "");
+    }
+    if (typeof patch.cloudQueueRoot === "string") {
+      const normalized = normalizeRemoteDir(patch.cloudQueueRoot);
+      next.cloudQueueRoot = normalized && normalized !== "/" ? normalized : DEFAULT_CLOUD_QUEUE_ROOT;
+    }
+    if (typeof patch.clientMoveMode === "string") {
+      const m = patch.clientMoveMode.trim().toLowerCase();
+      if (["move", "copy"].includes(m)) {
+        next.clientMoveMode = m;
+      }
+    }
     if (typeof patch.updatedAt === "string") {
       next.updatedAt = patch.updatedAt;
     }
@@ -17427,6 +17457,11 @@ var SettingsStore = class {
       sseEndpoint: this.settings.sseEndpoint,
       oauthClientId: this.settings.oauthClientId,
       oauthAuthorizeUrl: this.getOAuthAuthorizeUrl(),
+      directDownloadMaxMb: this.settings.directDownloadMaxMb,
+      localConflictStrategy: this.settings.localConflictStrategy,
+      clientDownloadDir: this.settings.clientDownloadDir,
+      cloudQueueRoot: this.settings.cloudQueueRoot,
+      clientMoveMode: this.settings.clientMoveMode,
       updatedAt: this.settings.updatedAt,
       dataDir: this.dataDir,
       settingsFilePath: this.filePath
@@ -17791,6 +17826,753 @@ var BaiduNetdiskClient = class {
     } finally {
       fs2.closeSync(fd);
     }
+  }
+  async listAllInDir(token, dir = "/") {
+    const items = [];
+    const pageSize = 1e3;
+    for (let page = 1; page <= 100; page++) {
+      const res = await this.fileList(token, { dir, page, num: pageSize });
+      const list = Array.isArray(res?.list) ? res.list : [];
+      items.push(...list);
+      if (list.length < pageSize) break;
+    }
+    return items;
+  }
+  async downloadFileByDlink(token, { dlink, destPath, timeoutMs = 12e4, maxRetries = 3 } = {}) {
+    const accessToken = this.#assertToken(token);
+    if (!dlink || !String(dlink).trim()) {
+      throw new BaiduApiError("\u7F3A\u5C11\u6587\u4EF6\u76F4\u94FE dlink", 2);
+    }
+    if (!destPath) {
+      throw new BaiduApiError("\u7F3A\u5C11\u672C\u5730\u76EE\u6807\u8DEF\u5F84 destPath", 2);
+    }
+    const baseUrl = new URL(String(dlink).trim());
+    if (!baseUrl.searchParams.has("access_token")) {
+      baseUrl.searchParams.set("access_token", accessToken);
+    }
+    const retriesLimit = Math.max(1, Number(maxRetries) || 3);
+    let lastErr = null;
+    for (let attempt = 0; attempt < retriesLimit; attempt++) {
+      const tmpPath = `${destPath}.agydownload.tmp.${process.pid}.${Date.now()}`;
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(new Error(`\u4E0B\u8F7D\u8D85\u65F6 (${timeoutMs}ms)`)), timeoutMs);
+      try {
+        let currentUrl = baseUrl.toString();
+        let res = null;
+        for (let hop = 0; hop < 5; hop++) {
+          res = await this.fetch(currentUrl, {
+            method: "GET",
+            redirect: "manual",
+            headers: { "User-Agent": "pan.baidu.com" },
+            signal: controller.signal
+          });
+          if ([301, 302, 303, 307, 308].includes(res.status)) {
+            const loc = res.headers?.get?.("location");
+            if (!loc) {
+              throw new BaiduApiError(`\u91CD\u5B9A\u5411\u54CD\u5E94\u7F3A\u5C11 Location (HTTP ${res.status})`);
+            }
+            currentUrl = new URL(loc, currentUrl).toString();
+            continue;
+          }
+          break;
+        }
+        if (!res || !res.ok) {
+          throw new BaiduApiError(`\u6587\u4EF6\u76F4\u94FE\u4E0B\u8F7D\u5931\u8D25 (HTTP ${res?.status ?? "unknown"})`);
+        }
+        fs2.mkdirSync(path2.dirname(destPath), { recursive: true });
+        if (res.body && typeof res.body.getReader === "function") {
+          await pipeline(Readable.fromWeb(res.body), fs2.createWriteStream(tmpPath));
+        } else {
+          const ab = await res.arrayBuffer();
+          fs2.writeFileSync(tmpPath, Buffer.from(ab));
+        }
+        const stat = fs2.statSync(tmpPath);
+        fs2.renameSync(tmpPath, destPath);
+        return { bytesWritten: stat.size };
+      } catch (err) {
+        lastErr = err;
+        try {
+          if (fs2.existsSync(tmpPath)) fs2.unlinkSync(tmpPath);
+        } catch {
+        }
+        if (attempt < retriesLimit - 1) {
+          const backoffMs = 800 * 2 ** attempt + Math.floor(Math.random() * 300);
+          await this.sleep(backoffMs);
+        }
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+    throw lastErr || new BaiduApiError("\u6587\u4EF6\u76F4\u94FE\u4E0B\u8F7D\u5931\u8D25");
+  }
+};
+
+// src/server/pull-manager.mjs
+import crypto2 from "node:crypto";
+import fs3 from "node:fs";
+import path3 from "node:path";
+var INCOMPLETE_SUFFIXES = [
+  ".baiduyun.p.downloading",
+  ".downloading",
+  ".tmp",
+  ".part",
+  ".crdownload"
+];
+var PathTraversalError = class extends Error {
+  constructor(message) {
+    super(message);
+    this.name = "PathTraversalError";
+  }
+};
+function isIncompleteDownloadName(filename) {
+  const lower = String(filename || "").trim().toLowerCase();
+  return INCOMPLETE_SUFFIXES.some((suffix) => lower.endsWith(suffix));
+}
+function buildBaiduWebUrl(cloudDir) {
+  const norm = normalizeRemoteDir(cloudDir || "/");
+  return `https://pan.baidu.com/disk/main#/index?category=all&path=${encodeURIComponent(norm)}`;
+}
+function resolveSafeLocalPath(baseDir, relativeSubPath) {
+  if (!baseDir || !String(baseDir).trim()) {
+    throw new PathTraversalError("\u672C\u5730\u5DE5\u4F5C\u76EE\u5F55\u4E0D\u80FD\u4E3A\u7A7A");
+  }
+  const resolvedBase = path3.resolve(String(baseDir).trim());
+  const raw = String(relativeSubPath || "").trim();
+  if (!raw) {
+    throw new PathTraversalError("\u76F8\u5BF9\u8DEF\u5F84\u4E0D\u80FD\u4E3A\u7A7A");
+  }
+  if (/[\x00-\x1f]/.test(raw)) {
+    throw new PathTraversalError(`\u8DEF\u5F84\u5305\u542B\u975E\u6CD5\u63A7\u5236\u5B57\u7B26: ${raw}`);
+  }
+  if (raw.startsWith("/") || raw.startsWith("\\") || /^[a-zA-Z]:/.test(raw)) {
+    throw new PathTraversalError(`\u7981\u6B62\u7EDD\u5BF9\u8DEF\u5F84\u6216\u76D8\u7B26\u8DEF\u5F84: ${raw}`);
+  }
+  const segments = raw.split(/[\\/]+/).filter(Boolean);
+  if (segments.length === 0) {
+    throw new PathTraversalError(`\u65E0\u6548\u76F8\u5BF9\u8DEF\u5F84: ${raw}`);
+  }
+  for (const seg of segments) {
+    if (seg === ".." || seg === ".") {
+      throw new PathTraversalError(`\u68C0\u6D4B\u5230\u8DEF\u5F84\u7A7F\u8D8A\u7247\u6BB5 "${seg}": ${raw}`);
+    }
+    if (/^[a-zA-Z]:/.test(seg)) {
+      throw new PathTraversalError(`\u68C0\u6D4B\u5230\u975E\u6CD5\u76D8\u7B26\u7247\u6BB5 "${seg}": ${raw}`);
+    }
+  }
+  const targetPath = path3.resolve(resolvedBase, ...segments);
+  const rel = path3.relative(resolvedBase, targetPath);
+  if (!rel || rel.startsWith("..") || path3.isAbsolute(rel)) {
+    throw new PathTraversalError(`\u76EE\u6807\u8DEF\u5F84\u8D8A\u754C\u5DE5\u4F5C\u76EE\u5F55: ${raw}`);
+  }
+  return targetPath;
+}
+function resolveConflictTargetPath(targetPath, strategy = "skip") {
+  if (!fs3.existsSync(targetPath)) {
+    return { action: "write", finalPath: targetPath };
+  }
+  const mode = String(strategy || "skip").toLowerCase();
+  if (mode === "skip") {
+    return { action: "skip", finalPath: targetPath };
+  }
+  if (mode === "overwrite") {
+    return { action: "write", finalPath: targetPath };
+  }
+  if (mode === "rename") {
+    const dir = path3.dirname(targetPath);
+    const ext = path3.extname(targetPath);
+    const stem = path3.basename(targetPath, ext);
+    for (let i = 1; i <= 9999; i++) {
+      const candidate = path3.join(dir, `${stem} (${i})${ext}`);
+      if (!fs3.existsSync(candidate)) {
+        return { action: "write", finalPath: candidate };
+      }
+    }
+    throw new Error(`\u65E0\u6CD5\u4E3A\u91CD\u540D\u6587\u4EF6\u751F\u6210\u53EF\u7528\u6587\u4EF6\u540D: ${targetPath}`);
+  }
+  return { action: "skip", finalPath: targetPath };
+}
+var PullTaskStore = class {
+  constructor(dataDir) {
+    this.dataDir = path3.resolve(dataDir);
+    this.filePath = path3.join(this.dataDir, "pull-tasks.json");
+    this.tasks = [];
+    this.load();
+  }
+  load() {
+    try {
+      if (!fs3.existsSync(this.filePath)) {
+        this.tasks = [];
+        return this.tasks;
+      }
+      const raw = fs3.readFileSync(this.filePath, "utf8");
+      const parsed = JSON.parse(raw);
+      this.tasks = Array.isArray(parsed?.tasks) ? parsed.tasks : [];
+    } catch {
+      this.tasks = [];
+    }
+    return this.tasks;
+  }
+  #persist() {
+    fs3.mkdirSync(this.dataDir, { recursive: true });
+    const tmpPath = path3.join(this.dataDir, `pull-tasks.json.tmp.${process.pid}.${Date.now()}`);
+    fs3.writeFileSync(tmpPath, JSON.stringify({ tasks: this.tasks }, null, 2), "utf8");
+    fs3.renameSync(tmpPath, this.filePath);
+  }
+  listTasks({ onlyPending = false } = {}) {
+    this.load();
+    if (!onlyPending) return [...this.tasks];
+    return this.tasks.filter((t) => t.status !== "completed");
+  }
+  getTask(taskId) {
+    this.load();
+    return this.tasks.find((t) => t.task_id === taskId) || null;
+  }
+  upsertTask(task) {
+    this.load();
+    const idx = this.tasks.findIndex((t) => t.task_id === task.task_id);
+    if (idx >= 0) {
+      this.tasks[idx] = task;
+    } else {
+      this.tasks.unshift(task);
+    }
+    this.#persist();
+    return task;
+  }
+  removeTask(taskId) {
+    this.load();
+    const before = this.tasks.length;
+    this.tasks = this.tasks.filter((t) => t.task_id !== taskId);
+    if (this.tasks.length !== before) {
+      this.#persist();
+      return true;
+    }
+    return false;
+  }
+};
+function makeTaskId() {
+  const d = /* @__PURE__ */ new Date();
+  const pad = (n) => String(n).padStart(2, "0");
+  const stamp = `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}_${pad(d.getHours())}${pad(
+    d.getMinutes()
+  )}${pad(d.getSeconds())}`;
+  const hex = crypto2.randomBytes(2).toString("hex");
+  return `task_${stamp}_${hex}`;
+}
+function hasCompanionIncompleteFile(candidatePath) {
+  return INCOMPLETE_SUFFIXES.some((suffix) => fs3.existsSync(`${candidatePath}${suffix}`));
+}
+function findIncompleteSibling(dirPath, filename) {
+  if (!fs3.existsSync(dirPath)) return null;
+  const lowerTarget = String(filename || "").toLowerCase();
+  for (const suffix of INCOMPLETE_SUFFIXES) {
+    if (fs3.existsSync(path3.join(dirPath, `${filename}${suffix}`))) {
+      return path3.join(dirPath, `${filename}${suffix}`);
+    }
+  }
+  try {
+    const entries = fs3.readdirSync(dirPath);
+    for (const entry of entries) {
+      const lower = entry.toLowerCase();
+      if (lower.startsWith(lowerTarget) && isIncompleteDownloadName(lower)) {
+        return path3.join(dirPath, entry);
+      }
+    }
+  } catch {
+  }
+  return null;
+}
+function moveOrCopyFile(srcPath, destPath, mode = "move") {
+  fs3.mkdirSync(path3.dirname(destPath), { recursive: true });
+  if (mode === "copy") {
+    fs3.copyFileSync(srcPath, destPath);
+    return;
+  }
+  try {
+    fs3.renameSync(srcPath, destPath);
+  } catch (err) {
+    if (err?.code === "EXDEV") {
+      const srcStat = fs3.statSync(srcPath);
+      fs3.copyFileSync(srcPath, destPath);
+      const destStat = fs3.statSync(destPath);
+      if (destStat.size !== srcStat.size) {
+        throw new Error(`\u8DE8\u76D8\u642C\u8FD0\u6821\u9A8C\u5931\u8D25\uFF0C\u6587\u4EF6\u5927\u5C0F\u4E0D\u4E00\u81F4: ${destPath}`);
+      }
+      fs3.unlinkSync(srcPath);
+    } else {
+      throw err;
+    }
+  }
+}
+var PullManager = class {
+  constructor({
+    settingsStore,
+    apiClient,
+    taskStore,
+    sleepImpl = (ms) => new Promise((r) => setTimeout(r, ms))
+  }) {
+    this.settingsStore = settingsStore;
+    this.apiClient = apiClient;
+    this.taskStore = taskStore;
+    this.sleep = sleepImpl;
+  }
+  async #ensureCloudDir(token, remoteDir) {
+    const norm = normalizeRemoteDir(remoteDir);
+    if (!norm || norm === "/") return;
+    const parts = norm.split("/").filter(Boolean);
+    let acc = "";
+    for (const seg of parts) {
+      acc += `/${seg}`;
+      try {
+        await this.apiClient.makeDir(token, { path: acc, rtype: 0 });
+      } catch (err) {
+        if (err instanceof BaiduApiError && err.errno === -8) {
+          continue;
+        }
+        throw err;
+      }
+    }
+  }
+  async #walkRemoteDir(token, dirPath, relPrefix, recursive2, outFiles) {
+    const entries = await this.apiClient.listAllInDir(token, dirPath);
+    for (const item of entries) {
+      const name = item.server_filename || path3.posix.basename(item.path || "");
+      const itemRel = relPrefix ? `${relPrefix}/${name}` : name;
+      if (Number(item.isdir) === 1) {
+        if (recursive2) {
+          await this.#walkRemoteDir(token, item.path, itemRel, true, outFiles);
+        }
+      } else {
+        outFiles.push({
+          fs_id: Number(item.fs_id),
+          remote_path: item.path,
+          filename: name,
+          size: Number(item.size || 0),
+          relative_path: itemRel
+        });
+      }
+    }
+  }
+  async expandRemoteTargets(token, remotePaths, { recursive: recursive2 = true } = {}) {
+    const expanded = [];
+    const notFound = [];
+    const seenPaths = /* @__PURE__ */ new Set();
+    for (const raw of remotePaths) {
+      const target = normalizeRemoteDir(raw);
+      if (target === "/") {
+        await this.#walkRemoteDir(token, "/", "", recursive2, expanded);
+        continue;
+      }
+      const parentDir = path3.posix.dirname(target) || "/";
+      const baseName = path3.posix.basename(target);
+      const siblings = await this.apiClient.listAllInDir(token, parentDir);
+      const match = siblings.find(
+        (item) => normalizeRemoteDir(item.path) === target || item.server_filename === baseName
+      );
+      if (!match) {
+        notFound.push(target);
+        continue;
+      }
+      if (Number(match.isdir) === 1) {
+        const dirName = match.server_filename || baseName;
+        await this.#walkRemoteDir(token, match.path, dirName, recursive2, expanded);
+      } else {
+        const name = match.server_filename || baseName;
+        if (!seenPaths.has(match.path)) {
+          seenPaths.add(match.path);
+          expanded.push({
+            fs_id: Number(match.fs_id),
+            remote_path: match.path,
+            filename: name,
+            size: Number(match.size || 0),
+            relative_path: name
+          });
+        }
+      }
+    }
+    const unique = [];
+    const uniqSet = /* @__PURE__ */ new Set();
+    for (const f of expanded) {
+      if (!uniqSet.has(f.remote_path)) {
+        uniqSet.add(f.remote_path);
+        unique.push(f);
+      }
+    }
+    return { files: unique, notFound };
+  }
+  async smartPullToWorkspace({
+    remotePaths,
+    localDir,
+    recursive: recursive2 = true,
+    maxDirectMb,
+    conflictStrategy
+  } = {}) {
+    if (!Array.isArray(remotePaths) || remotePaths.length === 0) {
+      throw new Error("remote_paths \u5FC5\u987B\u662F\u975E\u7A7A\u5B57\u7B26\u4E32\u6570\u7EC4");
+    }
+    if (!localDir || !String(localDir).trim()) {
+      throw new Error("local_dir \u4E0D\u80FD\u4E3A\u7A7A");
+    }
+    const token = this.settingsStore.getEffectiveToken();
+    if (!token) {
+      throw new BaiduApiError("\u672A\u914D\u7F6E\u767E\u5EA6\u7F51\u76D8 Access Token\uFF0C\u8BF7\u5148\u5728\u53EF\u89C6\u5316\u8BBE\u7F6E\u4E2D\u5B8C\u6210\u6388\u6743\u3002", -6);
+    }
+    const resolvedLocalDir = path3.resolve(String(localDir).trim());
+    const thresholdMb = maxDirectMb !== void 0 && Number.isFinite(Number(maxDirectMb)) ? Math.max(1, Number(maxDirectMb)) : this.settingsStore.settings.directDownloadMaxMb;
+    const thresholdBytes = thresholdMb * 1024 * 1024;
+    const strategy = conflictStrategy || this.settingsStore.settings.localConflictStrategy || "skip";
+    const { files, notFound } = await this.expandRemoteTargets(token, remotePaths, { recursive: recursive2 });
+    const smallFiles = files.filter((f) => f.size <= thresholdBytes);
+    const largeFiles = files.filter((f) => f.size > thresholdBytes);
+    const smallResult = {
+      total: smallFiles.length,
+      succeeded: [],
+      skipped: [],
+      failed: []
+    };
+    if (smallFiles.length > 0) {
+      const dlinkMap = /* @__PURE__ */ new Map();
+      for (let i = 0; i < smallFiles.length; i += 10) {
+        const batch = smallFiles.slice(i, i + 10);
+        const fsids = batch.map((f) => f.fs_id).filter((id) => Number.isFinite(id) && id > 0);
+        if (fsids.length === 0) continue;
+        const metaRes = await this.apiClient.fileMeta(token, fsids);
+        for (const m of metaRes?.list || []) {
+          if (m.fs_id && m.dlink) {
+            dlinkMap.set(Number(m.fs_id), m.dlink);
+          }
+        }
+      }
+      for (const file of smallFiles) {
+        try {
+          const safeTarget = resolveSafeLocalPath(resolvedLocalDir, file.relative_path);
+          const { action, finalPath } = resolveConflictTargetPath(safeTarget, strategy);
+          if (action === "skip") {
+            smallResult.skipped.push({
+              remote_path: file.remote_path,
+              local_path: finalPath,
+              size: file.size,
+              reason: "\u672C\u5730\u5DF2\u5B58\u5728\u540C\u540D\u6587\u4EF6\uFF08\u7B56\u7565\uFF1Askip\uFF09"
+            });
+            continue;
+          }
+          const dlink = dlinkMap.get(file.fs_id);
+          if (!dlink) {
+            smallResult.failed.push({
+              remote_path: file.remote_path,
+              error: "\u672A\u80FD\u83B7\u53D6\u5230\u6587\u4EF6\u76F4\u94FE dlink"
+            });
+            continue;
+          }
+          const dl = await this.apiClient.downloadFileByDlink(token, {
+            dlink,
+            destPath: finalPath,
+            maxRetries: this.settingsStore.settings.maxRetries
+          });
+          smallResult.succeeded.push({
+            remote_path: file.remote_path,
+            local_path: finalPath,
+            size: dl.bytesWritten
+          });
+        } catch (err) {
+          smallResult.failed.push({
+            remote_path: file.remote_path,
+            error: err?.message || String(err)
+          });
+        }
+      }
+    }
+    let largeTask = null;
+    if (largeFiles.length > 0) {
+      const queueRoot = this.settingsStore.settings.cloudQueueRoot || DEFAULT_CLOUD_QUEUE_ROOT;
+      const taskId = makeTaskId();
+      const cloudQueueDir = `${normalizeRemoteDir(queueRoot)}/${taskId}`;
+      await this.#ensureCloudDir(token, cloudQueueDir);
+      const usedStagedRel = /* @__PURE__ */ new Set();
+      const stagedItems = [];
+      const subDirsNeeded = /* @__PURE__ */ new Set();
+      for (let idx = 0; idx < largeFiles.length; idx++) {
+        const f = largeFiles[idx];
+        let stagedRel = f.relative_path;
+        if (usedStagedRel.has(stagedRel)) {
+          stagedRel = `dup_${idx + 1}/${f.relative_path}`;
+        }
+        usedStagedRel.add(stagedRel);
+        const stagedParentRel = path3.posix.dirname(stagedRel);
+        if (stagedParentRel && stagedParentRel !== ".") {
+          subDirsNeeded.add(`${cloudQueueDir}/${stagedParentRel}`);
+        }
+        const stagedFilename = path3.posix.basename(stagedRel);
+        const destDir = stagedParentRel && stagedParentRel !== "." ? `${cloudQueueDir}/${stagedParentRel}` : cloudQueueDir;
+        stagedItems.push({
+          fs_id: f.fs_id,
+          remote_path: f.remote_path,
+          filename: f.filename,
+          expected_size: f.size,
+          relative_path: f.relative_path,
+          staged_relative_path: stagedRel,
+          staged_filename: stagedFilename,
+          staged_cloud_path: `${destDir}/${stagedFilename}`,
+          dest_cloud_dir: destDir,
+          status: "pending",
+          local_target_path: ""
+        });
+      }
+      const sortedDirs = [...subDirsNeeded].sort((a, b) => a.length - b.length);
+      for (const dir of sortedDirs) {
+        await this.#ensureCloudDir(token, dir);
+      }
+      const copyOps = stagedItems.map((item) => ({
+        path: item.remote_path,
+        dest: item.dest_cloud_dir,
+        newname: item.staged_filename
+      }));
+      for (let i = 0; i < copyOps.length; i += 50) {
+        await this.apiClient.fileManager(token, "copy", {
+          filelist: copyOps.slice(i, i + 50),
+          async: 1,
+          ondup: "newcopy"
+        });
+      }
+      const cloudWebUrl = buildBaiduWebUrl(cloudQueueDir);
+      largeTask = {
+        task_id: taskId,
+        status: "pending",
+        created_at: (/* @__PURE__ */ new Date()).toISOString(),
+        updated_at: (/* @__PURE__ */ new Date()).toISOString(),
+        local_dir: resolvedLocalDir,
+        conflict_strategy: strategy,
+        cloud_queue_root: normalizeRemoteDir(queueRoot),
+        cloud_queue_dir: cloudQueueDir,
+        cloud_web_url: cloudWebUrl,
+        items: stagedItems
+      };
+      this.taskStore.upsertTask(largeTask);
+    }
+    const clientDownloadDir = this.settingsStore.settings.clientDownloadDir || "";
+    const clientConfigured = Boolean(clientDownloadDir && fs3.existsSync(clientDownloadDir));
+    const nextSteps = [];
+    if (largeTask) {
+      nextSteps.push(`1. \u8BF7\u4F7F\u7528\u767E\u5EA6\u7F51\u76D8\u684C\u9762\u5BA2\u6237\u7AEF\u4E0B\u8F7D\u4E91\u7AEF\u5F52\u96C6\u76EE\u5F55\uFF1A${largeTask.cloud_queue_dir}`);
+      nextSteps.push(`   \u7F51\u9875\u7AEF\u76F4\u8FBE\u94FE\u63A5\uFF1A${largeTask.cloud_web_url}`);
+      if (!clientConfigured) {
+        nextSteps.push("2. \u5C1A\u672A\u914D\u7F6E\u6709\u6548\u7684\u300C\u7F51\u76D8\u684C\u9762\u7AEF\u672C\u5730\u4E0B\u8F7D\u76EE\u5F55 (clientDownloadDir)\u300D\uFF0C\u8BF7\u5148\u5728\u53EF\u89C6\u5316\u8BBE\u7F6E\u9875\u586B\u5199\u5E76\u4FDD\u5B58\u3002");
+      } else {
+        nextSteps.push(`2. \u4E0B\u8F7D\u5B8C\u6210\u540E\uFF08\u672C\u5730\u76EE\u5F55\uFF1A${clientDownloadDir}\uFF09\uFF0C\u8C03\u7528 sync_staged_downloads \u5DE5\u5177\u5373\u53EF\u81EA\u52A8\u6821\u9A8C\u5E76\u642C\u8FD0\u5230\u5DE5\u4F5C\u76EE\u5F55\u3002`);
+      }
+    }
+    return {
+      summary: {
+        threshold_mb: thresholdMb,
+        total_matched: files.length,
+        small_files_count: smallFiles.length,
+        large_files_count: largeFiles.length,
+        not_found_count: notFound.length
+      },
+      small_files: smallResult,
+      large_files_task: largeTask,
+      not_found: notFound,
+      client_download_dir_configured: clientConfigured,
+      client_download_dir: clientDownloadDir,
+      next_steps: nextSteps
+    };
+  }
+  #findCandidateFilesForItem(clientDownloadDir, task, item) {
+    const queueRootBase = path3.posix.basename(task.cloud_queue_root || DEFAULT_CLOUD_QUEUE_ROOT);
+    const relSegments = String(item.staged_relative_path || item.filename).split("/").filter(Boolean);
+    const candidates = [
+      path3.join(clientDownloadDir, task.task_id, ...relSegments),
+      path3.join(clientDownloadDir, queueRootBase, task.task_id, ...relSegments),
+      path3.join(clientDownloadDir, ...relSegments),
+      path3.join(clientDownloadDir, item.staged_filename || item.filename)
+    ];
+    for (const candidate of candidates) {
+      if (isIncompleteDownloadName(candidate)) continue;
+      if (fs3.existsSync(candidate)) {
+        const stat = fs3.statSync(candidate);
+        if (stat.isFile()) {
+          return { foundPath: candidate, stat, incompleteSibling: null };
+        }
+      }
+      const sibling = findIncompleteSibling(path3.dirname(candidate), path3.basename(candidate));
+      if (sibling) {
+        return { foundPath: null, stat: null, incompleteSibling: sibling };
+      }
+    }
+    return { foundPath: null, stat: null, incompleteSibling: null };
+  }
+  async #scanOnce(clientDownloadDir, targetTasks) {
+    const moveMode = this.settingsStore.settings.clientMoveMode || "move";
+    const defaultStrategy = this.settingsStore.settings.localConflictStrategy || "skip";
+    const report = {
+      moved: [],
+      skipped: [],
+      downloading: [],
+      missing: [],
+      failed: []
+    };
+    for (const task of targetTasks) {
+      let taskChanged = false;
+      const strategy = task.conflict_strategy || defaultStrategy;
+      for (const item of task.items || []) {
+        if (item.status === "moved" || item.status === "skipped") {
+          continue;
+        }
+        const { foundPath, stat, incompleteSibling } = this.#findCandidateFilesForItem(
+          clientDownloadDir,
+          task,
+          item
+        );
+        if (incompleteSibling) {
+          report.downloading.push({
+            task_id: task.task_id,
+            filename: item.filename,
+            path: incompleteSibling,
+            reason: "\u68C0\u6D4B\u5230\u767E\u5EA6\u7F51\u76D8\u672A\u5B8C\u6210\u4E0B\u8F7D\u4E34\u65F6\u6587\u4EF6"
+          });
+          continue;
+        }
+        if (!foundPath || !stat) {
+          report.missing.push({
+            task_id: task.task_id,
+            filename: item.filename,
+            expected_size: item.expected_size
+          });
+          continue;
+        }
+        if (hasCompanionIncompleteFile(foundPath)) {
+          report.downloading.push({
+            task_id: task.task_id,
+            filename: item.filename,
+            path: foundPath,
+            reason: "\u5B58\u5728\u4F34\u968F\u4E0B\u8F7D\u4E34\u65F6\u6587\u4EF6"
+          });
+          continue;
+        }
+        if (item.expected_size > 0 && stat.size !== item.expected_size) {
+          report.downloading.push({
+            task_id: task.task_id,
+            filename: item.filename,
+            path: foundPath,
+            current_size: stat.size,
+            expected_size: item.expected_size,
+            reason: "\u6587\u4EF6\u5927\u5C0F\u5C1A\u672A\u8FBE\u5230\u7F51\u76D8\u5143\u6570\u636E\u9884\u671F\u5927\u5C0F"
+          });
+          continue;
+        }
+        if (item.expected_size === 0) {
+          await this.sleep(300);
+          const stat2 = fs3.statSync(foundPath);
+          if (stat2.size !== stat.size || stat2.mtimeMs !== stat.mtimeMs) {
+            report.downloading.push({
+              task_id: task.task_id,
+              filename: item.filename,
+              path: foundPath,
+              reason: "\u6587\u4EF6\u4ECD\u5728\u5199\u5165\u4E2D"
+            });
+            continue;
+          }
+        }
+        try {
+          const safeDest = resolveSafeLocalPath(task.local_dir, item.relative_path);
+          const { action, finalPath } = resolveConflictTargetPath(safeDest, strategy);
+          if (action === "skip") {
+            item.status = "skipped";
+            item.local_target_path = finalPath;
+            taskChanged = true;
+            report.skipped.push({
+              task_id: task.task_id,
+              filename: item.filename,
+              local_path: finalPath
+            });
+            continue;
+          }
+          moveOrCopyFile(foundPath, finalPath, moveMode);
+          item.status = "moved";
+          item.local_target_path = finalPath;
+          taskChanged = true;
+          report.moved.push({
+            task_id: task.task_id,
+            filename: item.filename,
+            source_path: foundPath,
+            local_path: finalPath,
+            mode: moveMode
+          });
+        } catch (err) {
+          report.failed.push({
+            task_id: task.task_id,
+            filename: item.filename,
+            error: err?.message || String(err)
+          });
+        }
+      }
+      const items = task.items || [];
+      const doneCount = items.filter((i) => i.status === "moved" || i.status === "skipped").length;
+      const nextStatus = items.length > 0 && doneCount === items.length ? "completed" : doneCount > 0 ? "partial" : "pending";
+      if (taskChanged || task.status !== nextStatus) {
+        task.status = nextStatus;
+        task.updated_at = (/* @__PURE__ */ new Date()).toISOString();
+        this.taskStore.upsertTask(task);
+      }
+    }
+    return report;
+  }
+  async syncStagedDownloads({ taskId, waitSeconds = 0 } = {}) {
+    const clientDownloadDir = String(this.settingsStore.settings.clientDownloadDir || "").trim();
+    if (!clientDownloadDir) {
+      throw new Error("\u5C1A\u672A\u914D\u7F6E\u767E\u5EA6\u7F51\u76D8\u684C\u9762\u7AEF\u672C\u5730\u4E0B\u8F7D\u76EE\u5F55 (clientDownloadDir)\uFF0C\u8BF7\u5148\u5728\u53EF\u89C6\u5316\u8BBE\u7F6E\u9875\u586B\u5199\u5E76\u4FDD\u5B58\u3002");
+    }
+    if (!fs3.existsSync(clientDownloadDir)) {
+      throw new Error(`\u914D\u7F6E\u7684\u7F51\u76D8\u684C\u9762\u7AEF\u672C\u5730\u4E0B\u8F7D\u76EE\u5F55\u4E0D\u5B58\u5728: ${clientDownloadDir}`);
+    }
+    let targetTasks = [];
+    if (taskId) {
+      const t = this.taskStore.getTask(taskId);
+      if (!t) {
+        throw new Error(`\u672A\u627E\u5230\u4EFB\u52A1\u8BB0\u5F55: ${taskId}`);
+      }
+      targetTasks = [t];
+    } else {
+      targetTasks = this.taskStore.listTasks({ onlyPending: true });
+    }
+    if (targetTasks.length === 0) {
+      return {
+        moved: [],
+        skipped: [],
+        downloading: [],
+        missing: [],
+        failed: [],
+        tasks: this.taskStore.listTasks(),
+        message: "\u5F53\u524D\u6CA1\u6709\u5F85\u642C\u8FD0\u7684\u5927\u6587\u4EF6\u4EFB\u52A1\u3002"
+      };
+    }
+    const maxWaitMs = Math.min(60, Math.max(0, Number(waitSeconds) || 0)) * 1e3;
+    const deadline = Date.now() + maxWaitMs;
+    const aggregate = {
+      moved: [],
+      skipped: [],
+      downloading: [],
+      missing: [],
+      failed: []
+    };
+    while (true) {
+      const activeTasks = targetTasks.filter((t) => t.status !== "completed");
+      if (activeTasks.length === 0) break;
+      const pass = await this.#scanOnce(clientDownloadDir, activeTasks);
+      aggregate.moved.push(...pass.moved);
+      aggregate.skipped.push(...pass.skipped);
+      aggregate.failed.push(...pass.failed);
+      aggregate.downloading = pass.downloading;
+      aggregate.missing = pass.missing;
+      const allDone = targetTasks.every((t) => t.status === "completed");
+      if (allDone || Date.now() >= deadline) {
+        break;
+      }
+      await this.sleep(Math.min(2e3, Math.max(200, deadline - Date.now())));
+    }
+    return {
+      ...aggregate,
+      tasks: this.taskStore.listTasks()
+    };
   }
 };
 
@@ -19022,12 +19804,12 @@ function unfollowedRedirect(response, requestUrl) {
 }
 
 // node_modules/pkce-challenge/dist/index.node.js
-var crypto2;
-crypto2 = globalThis.crypto?.webcrypto ?? // Node.js [18-16] REPL
+var crypto3;
+crypto3 = globalThis.crypto?.webcrypto ?? // Node.js [18-16] REPL
 globalThis.crypto ?? // Node.js >18
 import("node:crypto").then((m) => m.webcrypto);
 async function getRandomValues(size) {
-  return (await crypto2).getRandomValues(new Uint8Array(size));
+  return (await crypto3).getRandomValues(new Uint8Array(size));
 }
 async function random(size) {
   const mask = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~";
@@ -19047,7 +19829,7 @@ async function generateVerifier(length) {
   return await random(length);
 }
 async function generateChallenge(code_verifier) {
-  const buffer = await (await crypto2).subtle.digest("SHA-256", new TextEncoder().encode(code_verifier));
+  const buffer = await (await crypto3).subtle.digest("SHA-256", new TextEncoder().encode(code_verifier));
   return btoa(String.fromCharCode(...new Uint8Array(buffer))).replace(/\//g, "_").replace(/\+/g, "-").replace(/=/g, "");
 }
 async function pkceChallenge(length) {
@@ -20292,18 +21074,18 @@ var SseBridgeManager = class {
 };
 
 // src/server/index.mjs
-var __dirname = path3.dirname(fileURLToPath(import.meta.url));
+var __dirname = path4.dirname(fileURLToPath(import.meta.url));
 var SETTINGS_APP_URI = "ui://baidu-netdisk/settings.html";
 var SETTINGS_APP_MIME = "text/html;profile=mcp-app";
 function loadSettingsAppHtml() {
   const candidates = [
     process.env.BAIDU_NETDISK_APP_HTML,
-    path3.join(__dirname, "settings-app.html"),
-    path3.resolve(__dirname, "../../dist/settings-app.html")
+    path4.join(__dirname, "settings-app.html"),
+    path4.resolve(__dirname, "../../dist/settings-app.html")
   ].filter(Boolean);
   for (const file of candidates) {
-    if (fs3.existsSync(file)) {
-      return fs3.readFileSync(file, "utf8");
+    if (fs4.existsSync(file)) {
+      return fs4.readFileSync(file, "utf8");
     }
   }
   return `<!doctype html><html><body style="font-family:sans-serif;padding:24px;"><h2>\u767E\u5EA6\u7F51\u76D8\u8BBE\u7F6E\u754C\u9762\u672A\u6784\u5EFA</h2><p>\u8BF7\u5148\u8FD0\u884C <code>npm run build</code> \u751F\u6210 settings-app.html\u3002</p></body></html>`;
@@ -20532,6 +21314,40 @@ var MODEL_TOOL_DEFS = [
       },
       required: ["local_file_path"]
     }
+  },
+  {
+    name: "smart_pull_to_workspace",
+    description: "\u667A\u80FD\u62C9\u53D6\u767E\u5EA6\u7F51\u76D8\u6587\u4EF6\u6216\u76EE\u5F55\u5230\u672C\u5730\u5DE5\u4F5C\u76EE\u5F55\uFF08\u6309\u6587\u4EF6\u4F53\u79EF\u81EA\u52A8\u5206\u6D41\uFF09\uFF1A\u5C0F\u4E8E\u7B49\u4E8E\u9608\u503C\u7684\u5C0F\u6587\u4EF6\u901A\u8FC7 OpenAPI \u6D41\u5F0F\u76F4\u62C9\uFF1B\u8D85\u8FC7\u9608\u503C\u7684\u5927\u6587\u4EF6\u81EA\u52A8\u4E91\u7AEF\u5F52\u96C6\u5230\u4E34\u65F6\u961F\u5217\u76EE\u5F55\u5E76\u751F\u6210\u5F85\u642C\u8FD0\u4EFB\u52A1\uFF0C\u4EA4\u7531\u684C\u9762\u5BA2\u6237\u7AEF\u4E0B\u8F7D\u540E\u914D\u5408 sync_staged_downloads \u642C\u8FD0\u3002",
+    inputSchema: {
+      type: "object",
+      properties: {
+        remote_paths: {
+          type: "array",
+          items: { type: "string" },
+          description: "\u7F51\u76D8\u6587\u4EF6\u6216\u76EE\u5F55\u7EDD\u5BF9\u8DEF\u5F84\u6570\u7EC4\uFF08\u53EF\u6DF7\u5408\u4F20\u5165\u591A\u4E2A\u5206\u6563\u6587\u4EF6\u6216\u76EE\u5F55\uFF09"
+        },
+        local_dir: { type: "string", description: "\u672C\u5730\u5DE5\u4F5C\u76EE\u5F55\u7EDD\u5BF9\u8DEF\u5F84" },
+        recursive: { type: "boolean", description: "\u76EE\u5F55\u662F\u5426\u9012\u5F52\u5C55\u5F00\uFF0C\u9ED8\u8BA4 true", default: true },
+        max_direct_mb: { type: "number", description: "\u53EF\u9009\uFF0C\u8986\u76D6\u5355\u6587\u4EF6\u76F4\u62C9\u4F53\u79EF\u4E0A\u9650\uFF08MB\uFF09" },
+        conflict_strategy: {
+          type: "string",
+          enum: ["skip", "overwrite", "rename"],
+          description: "\u53EF\u9009\uFF0C\u8986\u76D6\u672C\u5730\u91CD\u540D\u7B56\u7565\uFF08\u9ED8\u8BA4\u6CBF\u7528\u8BBE\u7F6E\uFF09"
+        }
+      },
+      required: ["remote_paths", "local_dir"]
+    }
+  },
+  {
+    name: "sync_staged_downloads",
+    description: "\u68C0\u6D4B\u767E\u5EA6\u7F51\u76D8\u684C\u9762\u5BA2\u6237\u7AEF\u4E0B\u8F7D\u76EE\u5F55\u4E2D\u7684\u5DF2\u5B8C\u6210\u5927\u6587\u4EF6\uFF08\u81EA\u52A8\u8DF3\u8FC7 .baiduyun.p.downloading \u7B49\u672A\u5B8C\u6210\u4E34\u65F6\u6587\u4EF6\u5E76\u6821\u9A8C\u5927\u5C0F\uFF09\uFF0C\u6309\u914D\u7F6E\u642C\u8FD0\u5230\u5BF9\u5E94\u5DE5\u4F5C\u76EE\u5F55\u3002",
+    inputSchema: {
+      type: "object",
+      properties: {
+        task_id: { type: "string", description: "\u53EF\u9009\uFF0C\u6307\u5B9A\u4EFB\u52A1 ID\uFF1B\u4E0D\u4F20\u5219\u626B\u63CF\u5168\u90E8\u5F85\u5B8C\u6210\u4EFB\u52A1" },
+        wait_seconds: { type: "number", description: "\u53EF\u9009\uFF0C\u77ED\u65F6\u8F6E\u8BE2\u7B49\u5F85\u79D2\u6570\uFF080~60\uFF0C\u9ED8\u8BA4 0\uFF09", default: 0 }
+      }
+    }
   }
 ];
 var APP_ONLY_TOOL_DEFS = [
@@ -20554,7 +21370,12 @@ var APP_ONLY_TOOL_DEFS = [
         rtype: { type: "number" },
         enableSseBridge: { type: "boolean" },
         sseEndpoint: { type: "string" },
-        oauthClientId: { type: "string" }
+        oauthClientId: { type: "string" },
+        directDownloadMaxMb: { type: "number" },
+        localConflictStrategy: { type: "string", enum: ["skip", "overwrite", "rename"] },
+        clientDownloadDir: { type: "string" },
+        cloudQueueRoot: { type: "string" },
+        clientMoveMode: { type: "string", enum: ["move", "copy"] }
       }
     },
     _meta: { ui: { visibility: ["app"] } }
@@ -20586,6 +21407,43 @@ var APP_ONLY_TOOL_DEFS = [
       }
     },
     _meta: { ui: { visibility: ["app"] } }
+  },
+  {
+    name: "app_smart_pull",
+    description: "\u5728\u53EF\u89C6\u5316\u754C\u9762\u4E2D\u89E6\u53D1\u667A\u80FD\u62C9\u53D6\u5230\u5DE5\u4F5C\u76EE\u5F55\u3002",
+    inputSchema: {
+      type: "object",
+      properties: {
+        remote_paths: { type: "array", items: { type: "string" } },
+        local_dir: { type: "string" },
+        recursive: { type: "boolean", default: true }
+      },
+      required: ["remote_paths", "local_dir"]
+    },
+    _meta: { ui: { visibility: ["app"] } }
+  },
+  {
+    name: "app_sync_staged_downloads",
+    description: "\u5728\u53EF\u89C6\u5316\u754C\u9762\u4E2D\u89E6\u53D1\u68C0\u67E5\u5E76\u642C\u8FD0\u5DF2\u5B8C\u6210\u7684\u5927\u6587\u4EF6\u4E0B\u8F7D\u4EFB\u52A1\u3002",
+    inputSchema: {
+      type: "object",
+      properties: {
+        task_id: { type: "string" }
+      }
+    },
+    _meta: { ui: { visibility: ["app"] } }
+  },
+  {
+    name: "app_remove_pull_task",
+    description: "\u79FB\u9664\u4E00\u6761\u5927\u6587\u4EF6\u642C\u8FD0\u4EFB\u52A1\u8BB0\u5F55\u3002",
+    inputSchema: {
+      type: "object",
+      properties: {
+        task_id: { type: "string" }
+      },
+      required: ["task_id"]
+    },
+    _meta: { ui: { visibility: ["app"] } }
   }
 ];
 function createBaiduNetdiskServer({
@@ -20593,15 +21451,18 @@ function createBaiduNetdiskServer({
   apiClient = new BaiduNetdiskClient()
 } = {}) {
   const settingsStore = new SettingsStore(dataDir);
+  const taskStore = new PullTaskStore(dataDir);
+  const pullManager = new PullManager({ settingsStore, apiClient, taskStore });
   const sseBridge = new SseBridgeManager(settingsStore);
   const server = new Server(
-    { name: "baidu-netdisk", version: "1.0.0" },
+    { name: "baidu-netdisk", version: "1.1.0" },
     { capabilities: { tools: {}, resources: {} } }
   );
   const cloudToolNames = new Set(CLOUD_TOOL_DEFS.map((t) => t.name));
   function buildAppStatePayload(extra = {}) {
     return {
       settings: settingsStore.getPublicSettings(),
+      pullTasks: taskStore.listTasks(),
       localTools: MODEL_TOOL_DEFS.filter((t) => t.name !== "open_baidu_netdisk_settings").map((t) => ({
         name: t.name,
         description: t.description
@@ -20718,6 +21579,31 @@ function createBaiduNetdiskServer({
         });
         return okResult(`\u5DF2\u52A0\u8F7D\u76EE\u5F55 ${args.dir || "/"}`, data);
       }
+      if (name === "app_smart_pull") {
+        const result = await pullManager.smartPullToWorkspace({
+          remotePaths: args.remote_paths,
+          localDir: args.local_dir,
+          recursive: args.recursive !== false
+        });
+        return okResult(
+          `\u62C9\u53D6\u5B8C\u6210\uFF1A\u76F4\u62C9\u6210\u529F ${result.small_files.succeeded.length}\u3001\u8DF3\u8FC7 ${result.small_files.skipped.length}\u3001\u5931\u8D25 ${result.small_files.failed.length}\uFF1B\u5927\u6587\u4EF6\u5F52\u96C6 ${result.summary.large_files_count} \u4E2A\u3002`,
+          buildAppStatePayload({ pullResult: result })
+        );
+      }
+      if (name === "app_sync_staged_downloads") {
+        const syncResult = await pullManager.syncStagedDownloads({
+          taskId: args.task_id,
+          waitSeconds: 0
+        });
+        return okResult(
+          `\u540C\u6B65\u642C\u8FD0\u5B8C\u6210\uFF1A\u642C\u8FD0 ${syncResult.moved.length}\u3001\u8DF3\u8FC7 ${syncResult.skipped.length}\u3001\u4E0B\u8F7D\u4E2D ${syncResult.downloading.length}\u3001\u672A\u627E\u5230 ${syncResult.missing.length}\u3002`,
+          buildAppStatePayload({ syncResult })
+        );
+      }
+      if (name === "app_remove_pull_task") {
+        taskStore.removeTask(args.task_id);
+        return okResult("\u5DF2\u79FB\u9664\u4EFB\u52A1\u8BB0\u5F55", buildAppStatePayload());
+      }
       if (cloudToolNames.has(name)) {
         return await sseBridge.callRemoteTool(name, args);
       }
@@ -20789,6 +21675,23 @@ function createBaiduNetdiskServer({
           }
           return okResult(JSON.stringify(data, null, 2), data);
         }
+        case "smart_pull_to_workspace": {
+          const result = await pullManager.smartPullToWorkspace({
+            remotePaths: args.remote_paths,
+            localDir: args.local_dir,
+            recursive: args.recursive !== false,
+            maxDirectMb: args.max_direct_mb,
+            conflictStrategy: args.conflict_strategy
+          });
+          return okResult(JSON.stringify(result, null, 2), result);
+        }
+        case "sync_staged_downloads": {
+          const result = await pullManager.syncStagedDownloads({
+            taskId: args.task_id,
+            waitSeconds: args.wait_seconds || 0
+          });
+          return okResult(JSON.stringify(result, null, 2), result);
+        }
         default:
           return errResult(`\u672A\u77E5\u5DE5\u5177: ${name}`);
       }
@@ -20817,7 +21720,7 @@ function createBaiduNetdiskServer({
     }
   };
 }
-var isEntry = process.argv[1] && path3.resolve(process.argv[1]) === path3.resolve(fileURLToPath(import.meta.url));
+var isEntry = process.argv[1] && path4.resolve(process.argv[1]) === path4.resolve(fileURLToPath(import.meta.url));
 if (isEntry) {
   const instance = createBaiduNetdiskServer();
   instance.start().catch((err) => {

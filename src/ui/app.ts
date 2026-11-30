@@ -17,22 +17,39 @@ type PublicSettings = {
   sseEndpoint: string;
   oauthClientId: string;
   oauthAuthorizeUrl: string;
+  directDownloadMaxMb: number;
+  localConflictStrategy: 'skip' | 'overwrite' | 'rename';
+  clientDownloadDir: string;
+  cloudQueueRoot: string;
+  clientMoveMode: 'move' | 'copy';
   updatedAt: string;
   dataDir: string;
   settingsFilePath: string;
 };
 
+type PullTaskItem = {
+  task_id: string;
+  status: 'pending' | 'partial' | 'completed';
+  created_at: string;
+  local_dir: string;
+  cloud_queue_dir: string;
+  cloud_web_url: string;
+  items: Array<{ filename: string; status: string; expected_size: number }>;
+};
+
 type AppStatePayload = {
   initialTab?: string;
   settings: PublicSettings;
+  pullTasks?: PullTaskItem[];
   localTools?: ToolItem[];
   cloudTools?: ToolItem[];
 };
 
-const app = new App({ name: 'Baidu Netdisk', version: '1.0.0' }, {});
+const app = new App({ name: 'Baidu Netdisk', version: '1.1.0' }, {});
 
 let currentState: AppStatePayload | null = null;
 let currentDir = '/';
+const selectedPaths = new Set<string>();
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -91,9 +108,16 @@ function renderState(state: AppStatePayload) {
   ($('select-rtype') as HTMLSelectElement).value = String(s.rtype ?? 3);
   ($('check-sse') as HTMLInputElement).checked = Boolean(s.enableSseBridge);
   ($('input-sse-url') as HTMLInputElement).value = s.sseEndpoint || 'https://mcp-pan.baidu.com/sse';
+  ($('input-direct-max-mb') as HTMLInputElement).value = String(s.directDownloadMaxMb ?? 50);
+  ($('select-local-conflict') as HTMLSelectElement).value = s.localConflictStrategy || 'skip';
+  ($('input-client-download-dir') as HTMLInputElement).value = s.clientDownloadDir || '';
+  ($('input-cloud-queue-root') as HTMLInputElement).value = s.cloudQueueRoot || '/_antigravity_download_queue';
+  ($('select-client-move-mode') as HTMLSelectElement).value = s.clientMoveMode || 'move';
 
   $('diag-datadir').textContent = s.dataDir || '-';
   $('diag-settings-path').textContent = s.settingsFilePath || '-';
+
+  renderPullTasks(state.pullTasks || []);
 
   const tbody = $('tools-tbody');
   tbody.innerHTML = '';
@@ -152,6 +176,11 @@ async function saveSettings() {
       rtype: Number(($('select-rtype') as HTMLSelectElement).value),
       enableSseBridge: ($('check-sse') as HTMLInputElement).checked,
       sseEndpoint: ($('input-sse-url') as HTMLInputElement).value.trim(),
+      directDownloadMaxMb: Number(($('input-direct-max-mb') as HTMLInputElement).value || 50),
+      localConflictStrategy: ($('select-local-conflict') as HTMLSelectElement).value,
+      clientDownloadDir: ($('input-client-download-dir') as HTMLInputElement).value.trim(),
+      cloudQueueRoot: ($('input-cloud-queue-root') as HTMLInputElement).value.trim(),
+      clientMoveMode: ($('select-client-move-mode') as HTMLSelectElement).value,
     };
     if (tokenInput) {
       payload.accessToken = tokenInput;
@@ -213,45 +242,230 @@ async function testConnection() {
 async function loadFileList(dir: string) {
   currentDir = dir || '/';
   $('current-dir').textContent = currentDir;
+  selectedPaths.clear();
+  updateSelectedCount();
+  ($('check-select-all') as HTMLInputElement).checked = false;
   const tbody = $('file-tbody');
-  tbody.innerHTML = '<tr><td colspan="3" class="hint">正在加载…</td></tr>';
+  tbody.innerHTML = '<tr><td colspan="5" class="hint">正在加载…</td></tr>';
   try {
     const res = await callAppTool('app_browse_files', { action: 'list', dir: currentDir });
     if (res.isError) {
-      tbody.innerHTML = `<tr><td colspan="3" class="hint">${escapeHtml(res.content?.[0]?.text || '加载失败')}</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="5" class="hint">${escapeHtml(res.content?.[0]?.text || '加载失败')}</td></tr>`;
       return;
     }
     renderFileRows(res.structuredContent?.list || []);
   } catch (err: any) {
-    tbody.innerHTML = `<tr><td colspan="3" class="hint">${escapeHtml(err?.message || String(err))}</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="5" class="hint">${escapeHtml(err?.message || String(err))}</td></tr>`;
+  }
+}
+
+function updateSelectedCount() {
+  $('selected-count').textContent = String(selectedPaths.size);
+}
+
+function renderPullTasks(tasks: PullTaskItem[]) {
+  const container = $('pull-tasks-list');
+  if (!Array.isArray(tasks) || tasks.length === 0) {
+    container.className = 'hint';
+    container.textContent = '暂无大文件待搬运任务。';
+    return;
+  }
+  container.className = '';
+  container.innerHTML = '';
+  for (const task of tasks) {
+    const items = task.items || [];
+    const doneCount = items.filter((i) => i.status === 'moved' || i.status === 'skipped').length;
+    const badgeClass =
+      task.status === 'completed' ? 'ok' : task.status === 'partial' ? 'warn' : 'warn';
+    const statusText =
+      task.status === 'completed' ? '已完成' : task.status === 'partial' ? '部分搬运' : '待下载/搬运';
+
+    const card = document.createElement('div');
+    card.className = 'task-item';
+
+    const head = document.createElement('div');
+    head.className = 'task-head';
+    head.innerHTML = `<span class="mono">${escapeHtml(task.task_id)}</span><span class="badge ${badgeClass}">${statusText} (${doneCount}/${items.length})</span>`;
+
+    const meta = document.createElement('div');
+    meta.className = 'hint';
+    meta.innerHTML = `目标工作目录：<span class="mono">${escapeHtml(task.local_dir)}</span><br/>云端归集目录：<span class="mono">${escapeHtml(task.cloud_queue_dir)}</span>`;
+
+    const actions = document.createElement('div');
+    actions.className = 'row';
+
+    const btnOpen = document.createElement('button');
+    btnOpen.className = 'btn btn-xs';
+    btnOpen.textContent = '打开云端归集目录';
+    btnOpen.onclick = () => app.openLink({ url: task.cloud_web_url });
+
+    const btnSync = document.createElement('button');
+    btnSync.className = 'btn btn-xs primary';
+    btnSync.textContent = '检查并搬运';
+    btnSync.disabled = task.status === 'completed';
+    btnSync.onclick = () => syncStagedDownloads(task.task_id);
+
+    const btnRemove = document.createElement('button');
+    btnRemove.className = 'btn btn-xs danger';
+    btnRemove.textContent = '移除记录';
+    btnRemove.onclick = async () => {
+      const res = await callAppTool('app_remove_pull_task', { task_id: task.task_id });
+      if (res.structuredContent) renderState(res.structuredContent as AppStatePayload);
+      showToast('已移除任务记录');
+    };
+
+    actions.append(btnOpen, btnSync, btnRemove);
+    card.append(head, meta, actions);
+    container.appendChild(card);
+  }
+}
+
+async function runSmartPull(remotePaths: string[]) {
+  if (!remotePaths.length) {
+    showToast('请先勾选或选择要拉取的文件或目录');
+    return;
+  }
+  const localDir = ($('input-workspace-dir') as HTMLInputElement).value.trim();
+  if (!localDir) {
+    showToast('请先填写目标本地工作目录路径');
+    ($('input-workspace-dir') as HTMLInputElement).focus();
+    return;
+  }
+  const banner = $('pull-result-banner');
+  banner.style.display = 'flex';
+  banner.innerHTML = '<span class="hint">正在执行智能分流与拉取，请稍候…</span>';
+  try {
+    const res = await callAppTool('app_smart_pull', {
+      remote_paths: remotePaths,
+      local_dir: localDir,
+      recursive: true,
+    });
+    if (res.isError) {
+      banner.innerHTML = `<span style="color:var(--danger);">${escapeHtml(res.content?.[0]?.text || '拉取失败')}</span>`;
+      return;
+    }
+    const payload = res.structuredContent;
+    if (payload?.settings) {
+      renderState(payload as AppStatePayload);
+    }
+    const pr = payload?.pullResult;
+    if (pr) {
+      const sf = pr.small_files || {};
+      const lines = [
+        `<strong>拉取结果</strong>：共匹配 ${pr.summary?.total_matched ?? 0} 个文件（直拉阈值 ${pr.summary?.threshold_mb ?? 50} MB）。`,
+        `小文件直拉：成功 ${sf.succeeded?.length ?? 0} 个，跳过 ${sf.skipped?.length ?? 0} 个，失败 ${sf.failed?.length ?? 0} 个。`,
+      ];
+      if (pr.large_files_task) {
+        lines.push(
+          `大文件已归集到 <span class="mono">${escapeHtml(pr.large_files_task.cloud_queue_dir)}</span>（共 ${pr.summary?.large_files_count ?? 0} 个），请用网盘桌面端下载后点击下方「检查并搬运」。`
+        );
+      }
+      banner.innerHTML = lines.map((l) => `<div>${l}</div>`).join('');
+      if (pr.large_files_task?.cloud_web_url) {
+        const openBtn = document.createElement('button');
+        openBtn.className = 'btn btn-xs primary';
+        openBtn.style.alignSelf = 'flex-start';
+        openBtn.textContent = '打开云端归集目录';
+        openBtn.onclick = () => app.openLink({ url: pr.large_files_task.cloud_web_url });
+        banner.appendChild(openBtn);
+      }
+    }
+    showToast('智能拉取执行完成');
+  } catch (err: any) {
+    banner.innerHTML = `<span style="color:var(--danger);">拉取异常：${escapeHtml(err?.message || err)}</span>`;
+  }
+}
+
+async function syncStagedDownloads(taskId?: string) {
+  try {
+    const args: Record<string, unknown> = {};
+    if (taskId) args.task_id = taskId;
+    const res = await callAppTool('app_sync_staged_downloads', args);
+    if (res.isError) {
+      showToast(res.content?.[0]?.text || '同步搬运失败');
+      return;
+    }
+    if (res.structuredContent?.settings) {
+      renderState(res.structuredContent as AppStatePayload);
+    }
+    const sr = res.structuredContent?.syncResult;
+    if (sr) {
+      showToast(
+        `搬运 ${sr.moved?.length ?? 0}，跳过 ${sr.skipped?.length ?? 0}，下载中 ${sr.downloading?.length ?? 0}，缺失 ${sr.missing?.length ?? 0}`
+      );
+    } else {
+      showToast(res.content?.[0]?.text || '检查完成');
+    }
+  } catch (err: any) {
+    showToast(`搬运异常：${err?.message || err}`);
   }
 }
 
 function renderFileRows(list: any[]) {
   const tbody = $('file-tbody');
   if (!Array.isArray(list) || list.length === 0) {
-    tbody.innerHTML = '<tr><td colspan="3" class="hint">当前目录为空</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="5" class="hint">当前目录为空</td></tr>';
     return;
   }
   tbody.innerHTML = '';
   for (const item of list) {
     const tr = document.createElement('tr');
     const isDir = Number(item.isdir) === 1;
+    const itemPath = String(item.path || '');
+
+    const chkCell = document.createElement('td');
+    chkCell.className = 'chk-col';
+    const chk = document.createElement('input');
+    chk.type = 'checkbox';
+    chk.dataset.path = itemPath;
+    chk.checked = selectedPaths.has(itemPath);
+    chk.onchange = () => {
+      if (chk.checked) selectedPaths.add(itemPath);
+      else selectedPaths.delete(itemPath);
+      updateSelectedCount();
+    };
+    chkCell.appendChild(chk);
+
     const nameCell = document.createElement('td');
     if (isDir) {
       const btn = document.createElement('button');
       btn.className = 'link-btn';
-      btn.textContent = `📁 ${item.server_filename || item.filename || item.path}`;
-      btn.onclick = () => loadFileList(item.path);
+      btn.textContent = `📁 ${item.server_filename || item.filename || itemPath}`;
+      btn.onclick = () => loadFileList(itemPath);
       nameCell.appendChild(btn);
     } else {
-      nameCell.textContent = `📄 ${item.server_filename || item.filename || item.path}`;
+      nameCell.textContent = `📄 ${item.server_filename || item.filename || itemPath}`;
     }
+
     const sizeCell = document.createElement('td');
     sizeCell.textContent = isDir ? '-' : formatBytes(Number(item.size || 0));
+
     const timeCell = document.createElement('td');
     timeCell.textContent = formatTime(item.server_mtime || item.local_mtime);
-    tr.append(nameCell, sizeCell, timeCell);
+
+    const actionCell = document.createElement('td');
+    const actRow = document.createElement('div');
+    actRow.className = 'row';
+    const btnPull = document.createElement('button');
+    btnPull.className = 'btn btn-xs';
+    btnPull.textContent = '拉取';
+    btnPull.onclick = () => runSmartPull([itemPath]);
+
+    const btnCopy = document.createElement('button');
+    btnCopy.className = 'btn btn-xs';
+    btnCopy.textContent = '复制路径';
+    btnCopy.onclick = async () => {
+      try {
+        await navigator.clipboard.writeText(itemPath);
+        showToast(`已复制路径：${itemPath}`);
+      } catch {
+        showToast(itemPath);
+      }
+    };
+    actRow.append(btnPull, btnCopy);
+    actionCell.appendChild(actRow);
+
+    tr.append(chkCell, nameCell, sizeCell, timeCell, actionCell);
     tbody.appendChild(tr);
   }
 }
@@ -306,13 +520,35 @@ $('btn-search').addEventListener('click', async () => {
     return;
   }
   const tbody = $('file-tbody');
-  tbody.innerHTML = '<tr><td colspan="3" class="hint">正在搜索…</td></tr>';
+  tbody.innerHTML = '<tr><td colspan="5" class="hint">正在搜索…</td></tr>';
   const res = await callAppTool('app_browse_files', { action: 'search', dir: currentDir, key });
   if (res.isError) {
-    tbody.innerHTML = `<tr><td colspan="3" class="hint">${escapeHtml(res.content?.[0]?.text || '搜索失败')}</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="5" class="hint">${escapeHtml(res.content?.[0]?.text || '搜索失败')}</td></tr>`;
     return;
   }
   renderFileRows(res.structuredContent?.list || []);
+});
+
+$('check-select-all').addEventListener('change', (ev) => {
+  const checked = (ev.target as HTMLInputElement).checked;
+  const tbody = $('file-tbody');
+  tbody.querySelectorAll<HTMLInputElement>('input[type="checkbox"][data-path]').forEach((box) => {
+    box.checked = checked;
+    const p = box.dataset.path || '';
+    if (p) {
+      if (checked) selectedPaths.add(p);
+      else selectedPaths.delete(p);
+    }
+  });
+  updateSelectedCount();
+});
+
+$('btn-smart-pull-selected').addEventListener('click', () => {
+  runSmartPull([...selectedPaths]);
+});
+
+$('btn-sync-all-tasks').addEventListener('click', () => {
+  syncStagedDownloads();
 });
 
 $('btn-mkdir').addEventListener('click', async () => {

@@ -2,8 +2,8 @@
   "$schema": "https://antigravity.google/schemas/v1/plugin.json",
   "name": "baidu-netdisk",
   "displayName": "Baidu Netdisk",
-  "version": "1.0.0",
-  "description": "百度网盘 Antigravity 插件：提供可视化设置与网盘管理界面，支持本地 4MB 分片上传、文件管理、搜索、容量查询及官方云端 SSE 桥接。",
+  "version": "1.1.0",
+  "description": "百度网盘 Antigravity 插件：提供可视化设置与网盘管理界面，支持本地 4MB 分片上传、智能拉取到工作目录（大小文件自动分流）、文件管理、搜索、容量查询及官方云端 SSE 桥接。",
   "logo": "assets/logo.svg",
   "suggestedPrompts": [
     "打开百度网盘可视化设置界面并检查连接状态",

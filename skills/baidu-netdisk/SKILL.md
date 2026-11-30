@@ -26,6 +26,9 @@ description: >-
   - `file_copy`、`file_move`、`file_rename`、`file_del`
 - **本地分片上传**：
   - `upload_file`（`local_file_path` 本地文件路径，可选 `remote_path` 网盘目标路径；未指定时默认上传至可视化设置中的默认目录 `/来自：mcp_server`，大于分片阈值自动 4MB 分片并支持指数退避重试）
+- **智能拉取到工作目录（自动分流）**：
+  - `smart_pull_to_workspace`：当用户要求把单个文件、多个分散文件或整个目录拉取到本地工作目录时，**统一调用此工具**。它会自动按 `directDownloadMaxMb` 阈值（默认 50 MB）分流：小文件通过 OpenAPI 流式直拉；大文件自动在云端归集到 `cloudQueueRoot`（默认 `/_antigravity_download_queue`）并生成持久化搬运任务。
+  - `sync_staged_downloads`：若 `smart_pull_to_workspace` 返回了大文件归集任务，请先提醒用户使用百度网盘桌面客户端下载该云端归集目录（提供返回中的 `cloud_web_url`；若 `client_download_dir_configured` 为 `false`，引导用户先在可视化设置页填写 `clientDownloadDir`）。用户下载完成后，调用 `sync_staged_downloads` 自动校验并搬运到工作目录。
 
 ### 官方云端 SSE 桥接工具（4 个，按需开启）
 当可视化设置中开启「云端 SSE 桥接」时，可使用：

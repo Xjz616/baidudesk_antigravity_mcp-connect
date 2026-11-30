@@ -113,6 +113,42 @@
           <label for="input-sse-url">官方云端 SSE 端点</label>
           <input id="input-sse-url" type="text" placeholder="https://mcp-pan.baidu.com/sse" />
         </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title"><span>智能拉取与大文件分流设置</span></div>
+        <div class="grid-2">
+          <div class="field">
+            <label for="input-direct-max-mb">单文件直下体积上限（MB）</label>
+            <input id="input-direct-max-mb" type="number" min="1" max="2048" placeholder="50" />
+            <span class="hint">小于等于此体积走 OpenAPI 直拉；超过则云端归集交由客户端下载</span>
+          </div>
+          <div class="field">
+            <label for="select-local-conflict">本地重名文件策略</label>
+            <select id="select-local-conflict">
+              <option value="skip">skip - 跳过已存在文件（推荐）</option>
+              <option value="rename">rename - 自动重命名（追加序号）</option>
+              <option value="overwrite">overwrite - 覆盖本地文件</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="input-cloud-queue-root">云端临时归集根目录</label>
+            <input id="input-cloud-queue-root" type="text" placeholder="/_antigravity_download_queue" />
+          </div>
+          <div class="field">
+            <label for="select-client-move-mode">本地搬运方式</label>
+            <select id="select-client-move-mode">
+              <option value="move">move - 移动（搬运后清理下载目录文件）</option>
+              <option value="copy">copy - 复制（保留下载目录副本）</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="input-client-download-dir">百度网盘桌面端固定本地下载目录</label>
+          <input id="input-client-download-dir" type="text" placeholder="例如 D:\BaiduNetdiskDownload" />
+          <span class="hint">用于自动扫描并搬运客户端下载完成的大文件（自动跳过 .baiduyun.p.downloading 临时文件）</span>
+        </div>
 
         <div class="row" style="justify-content:space-between;">
           <span class="hint">配置保存在独立持久化目录，Antigravity 更新不会清除。</span>
@@ -137,20 +173,39 @@
           </div>
         </div>
 
+        <div class="row" style="justify-content:space-between;">
+          <div class="input-group" style="flex:1;min-width:240px;">
+            <input id="input-workspace-dir" type="text" placeholder="输入目标本地工作目录，如 e:\Antigravity workspace\work" style="padding:7px 10px;border-radius:7px;border:1px solid var(--border-primary);background:var(--bg-primary);color:var(--text-primary);" />
+          </div>
+          <button id="btn-smart-pull-selected" class="btn primary">智能拉取到工作目录 (<span id="selected-count">0</span>)</button>
+        </div>
+
+        <div id="pull-result-banner" class="banner" style="display:none;"></div>
+
         <div class="table-wrap">
           <table>
             <thead>
               <tr>
+                <th class="chk-col"><input id="check-select-all" type="checkbox" title="全选当前列表" /></th>
                 <th>名称</th>
                 <th style="width:90px;">大小</th>
-                <th style="width:150px;">修改时间</th>
+                <th style="width:145px;">修改时间</th>
+                <th style="width:130px;">操作</th>
               </tr>
             </thead>
             <tbody id="file-tbody">
-              <tr><td colspan="3" class="hint">切换到此标签页或点击「刷新」加载网盘文件…</td></tr>
+              <tr><td colspan="5" class="hint">切换到此标签页或点击「刷新」加载网盘文件…</td></tr>
             </tbody>
           </table>
         </div>
+      </div>
+
+      <div class="card" id="pull-tasks-card">
+        <div class="card-title">
+          <span>大文件待搬运任务</span>
+          <button id="btn-sync-all-tasks" class="btn">一键检查并搬运已完成文件</button>
+        </div>
+        <div id="pull-tasks-list" class="hint">暂无大文件待搬运任务。</div>
       </div>
     </section>
 

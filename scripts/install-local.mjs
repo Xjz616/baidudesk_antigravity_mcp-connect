@@ -28,7 +28,6 @@ function installLocal() {
     throw new Error('缺少 dist/server.mjs，请先运行 npm run build');
   }
 
-  fs.rmSync(targetDir, { recursive: true, force: true });
   fs.mkdirSync(targetDir, { recursive: true });
 
   for (const file of RUNTIME_FILES) {

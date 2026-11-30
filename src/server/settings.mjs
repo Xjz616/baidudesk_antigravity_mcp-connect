@@ -5,6 +5,7 @@ import path from 'node:path';
 export const DEFAULT_OAUTH_CLIENT_ID = 'QHOuRXiepJBMjtk0esLhrPoNlQyYd0mF';
 export const DEFAULT_SSE_ENDPOINT = 'https://mcp-pan.baidu.com/sse';
 export const DEFAULT_REMOTE_DIR = '/来自：mcp_server';
+export const DEFAULT_CLOUD_QUEUE_ROOT = '/_antigravity_download_queue';
 
 export const DEFAULT_SETTINGS = {
   accessToken: '',
@@ -15,6 +16,11 @@ export const DEFAULT_SETTINGS = {
   enableSseBridge: true,
   sseEndpoint: DEFAULT_SSE_ENDPOINT,
   oauthClientId: DEFAULT_OAUTH_CLIENT_ID,
+  directDownloadMaxMb: 50,
+  localConflictStrategy: 'skip',
+  clientDownloadDir: '',
+  cloudQueueRoot: DEFAULT_CLOUD_QUEUE_ROOT,
+  clientMoveMode: 'move',
   updatedAt: '',
 };
 
@@ -123,6 +129,28 @@ export class SettingsStore {
     if (typeof patch.oauthClientId === 'string' && patch.oauthClientId.trim()) {
       next.oauthClientId = patch.oauthClientId.trim();
     }
+    if (patch.directDownloadMaxMb !== undefined) {
+      next.directDownloadMaxMb = clampInt(patch.directDownloadMaxMb, 1, 2048, base.directDownloadMaxMb);
+    }
+    if (typeof patch.localConflictStrategy === 'string') {
+      const s = patch.localConflictStrategy.trim().toLowerCase();
+      if (['skip', 'overwrite', 'rename'].includes(s)) {
+        next.localConflictStrategy = s;
+      }
+    }
+    if (typeof patch.clientDownloadDir === 'string') {
+      next.clientDownloadDir = patch.clientDownloadDir.trim().replace(/^["']|["']$/g, '');
+    }
+    if (typeof patch.cloudQueueRoot === 'string') {
+      const normalized = normalizeRemoteDir(patch.cloudQueueRoot);
+      next.cloudQueueRoot = normalized && normalized !== '/' ? normalized : DEFAULT_CLOUD_QUEUE_ROOT;
+    }
+    if (typeof patch.clientMoveMode === 'string') {
+      const m = patch.clientMoveMode.trim().toLowerCase();
+      if (['move', 'copy'].includes(m)) {
+        next.clientMoveMode = m;
+      }
+    }
     if (typeof patch.updatedAt === 'string') {
       next.updatedAt = patch.updatedAt;
     }
@@ -182,6 +210,11 @@ export class SettingsStore {
       sseEndpoint: this.settings.sseEndpoint,
       oauthClientId: this.settings.oauthClientId,
       oauthAuthorizeUrl: this.getOAuthAuthorizeUrl(),
+      directDownloadMaxMb: this.settings.directDownloadMaxMb,
+      localConflictStrategy: this.settings.localConflictStrategy,
+      clientDownloadDir: this.settings.clientDownloadDir,
+      cloudQueueRoot: this.settings.cloudQueueRoot,
+      clientMoveMode: this.settings.clientMoveMode,
       updatedAt: this.settings.updatedAt,
       dataDir: this.dataDir,
       settingsFilePath: this.filePath,
