@@ -5,3 +5,11 @@ node_modules/
 *.tmp
 .DS_Store
 Thumbs.db
+
+gemini-bridge/node_modules/
+gemini-bridge/config.json
+gemini-bridge/oauth-store.json
+gemini-bridge/mcp-oauth-passphrase.txt
+gemini-bridge/current-public-url.txt
+gemini-bridge/*.log
+

@@ -1,0 +1,13 @@
+{
+  "name": "baidudesk-gemini-bridge",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Standalone Streamable HTTP + OAuth 2.1 bridge exposing Baidu Netdisk stdio MCP server to Gemini clients",
+  "scripts": {
+    "start": "node bridge-daemon.mjs"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.12.1"
+  }
+}
