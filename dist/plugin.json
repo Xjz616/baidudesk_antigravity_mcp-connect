@@ -1,0 +1,33 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "baidu-netdisk",
+  "version": "1.2.0",
+  "author": {
+    "name": "Xjz616",
+    "url": "https://github.com/Xjz616"
+  },
+  "repository": "https://github.com/Xjz616/baidudesk_antigravity_mcp-connect",
+  "license": "MIT",
+  "description": "浏览、搜索和管理百度网盘文件，查询容量，在网盘和工作目录之间传输文件。",
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "百度网盘",
+        "shortDescription": "搜索网盘、查询容量、上传或拉取文件",
+        "developerName": "Xjz616",
+        "category": "Productivity",
+        "capabilities": [
+          "Read",
+          "Write"
+        ],
+        "brandColor": "#0055FF",
+        "logo": "./assets/logo.svg",
+        "defaultPrompt": [
+          "查看我的百度网盘还剩多少空间",
+          "列出百度网盘根目录的前 20 项",
+          "在百度网盘搜索文件名包含“报告”的文档"
+        ]
+      }
+    }
+  }
+}

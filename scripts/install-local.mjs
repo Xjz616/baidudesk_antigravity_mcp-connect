@@ -7,8 +7,8 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, '..');
 const targetDir = path.join(os.homedir(), '.gemini', 'config', 'plugins', 'baidu-netdisk');
 
-const RUNTIME_FILES = ['plugin.json', 'mcp_config.json', 'README.md'];
-const RUNTIME_DIRS = ['assets', 'skills', 'rules', 'dist'];
+const RUNTIME_FILES = ['plugin.json', 'mcp_config.json', 'README.md', 'dist/server.mjs', 'dist/settings-app.html'];
+const RUNTIME_DIRS = ['assets', 'skills', 'rules'];
 
 function copyDirRecursive(src, dest) {
   fs.mkdirSync(dest, { recursive: true });
@@ -28,7 +28,7 @@ function installLocal() {
     throw new Error('缺少 dist/server.mjs，请先运行 npm run build');
   }
 
-  fs.mkdirSync(targetDir, { recursive: true });
+  fs.mkdirSync(path.join(targetDir, 'dist'), { recursive: true });
 
   for (const file of RUNTIME_FILES) {
     const src = path.join(rootDir, file);

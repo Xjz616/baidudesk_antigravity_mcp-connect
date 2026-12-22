@@ -8,7 +8,7 @@ type ToolItem = { name: string; description: string; enabled?: boolean };
 type PublicSettings = {
   hasToken: boolean;
   tokenMasked: string;
-  tokenSource: 'settings' | 'env' | 'none';
+  tokenSource: 'settings' | 'env' | 'antigravity' | 'none';
   defaultRemoteDir: string;
   chunkSizeMB: number;
   maxRetries: number;
@@ -38,6 +38,7 @@ type PullTaskItem = {
 };
 
 type AppStatePayload = {
+  officialSseOnly?: boolean;
   initialTab?: string;
   settings: PublicSettings;
   pullTasks?: PullTaskItem[];
@@ -45,7 +46,7 @@ type AppStatePayload = {
   cloudTools?: ToolItem[];
 };
 
-const app = new App({ name: 'Baidu Netdisk', version: '1.1.0' }, {});
+const app = new App({ name: 'Baidu Netdisk', version: '1.2.0' }, {});
 
 let currentState: AppStatePayload | null = null;
 let currentDir = '/';
@@ -92,14 +93,16 @@ function renderState(state: AppStatePayload) {
   const badge = $('status-badge');
   if (s.hasToken) {
     badge.className = 'badge ok';
-    badge.textContent = `已授权 (${s.tokenMasked})`;
+    badge.textContent = '已配置授权';
   } else {
     badge.className = 'badge warn';
     badge.textContent = '未配置 Token';
   }
 
+  const sources = { settings: '本地设置', env: '环境变量', antigravity: 'Antigravity（只读）', none: '' };
+  ($('btn-clear-token') as HTMLButtonElement).disabled = s.tokenSource !== 'settings';
   $('token-status').textContent = s.hasToken
-    ? `${s.tokenMasked}（来源：${s.tokenSource === 'settings' ? '可视化设置' : '环境变量'}）`
+    ? `${s.tokenMasked}（来源：${sources[s.tokenSource]}）`
     : '未配置';
 
   ($('input-remote-dir') as HTMLInputElement).value = s.defaultRemoteDir || '/来自：mcp_server';
@@ -108,6 +111,7 @@ function renderState(state: AppStatePayload) {
   ($('select-rtype') as HTMLSelectElement).value = String(s.rtype ?? 3);
   ($('check-sse') as HTMLInputElement).checked = Boolean(s.enableSseBridge);
   ($('input-sse-url') as HTMLInputElement).value = s.sseEndpoint || 'https://mcp-pan.baidu.com/sse';
+  ($('input-sse-url') as HTMLInputElement).readOnly = Boolean(state.officialSseOnly);
   ($('input-direct-max-mb') as HTMLInputElement).value = String(s.directDownloadMaxMb ?? 50);
   ($('select-local-conflict') as HTMLSelectElement).value = s.localConflictStrategy || 'skip';
   ($('input-client-download-dir') as HTMLInputElement).value = s.clientDownloadDir || '';
@@ -478,9 +482,8 @@ document.querySelectorAll<HTMLButtonElement>('.tab-btn').forEach((btn) => {
 });
 
 $('btn-oauth').addEventListener('click', () => {
-  const url =
-    currentState?.settings.oauthAuthorizeUrl ||
-    'https://openapi.baidu.com/oauth/2.0/authorize?response_type=token&client_id=QHOuRXiepJBMjtk0esLhrPoNlQyYd0mF&redirect_uri=oob&scope=basic,netdisk';
+  const url = currentState?.settings.oauthAuthorizeUrl;
+  if (!url) return showToast('正在读取授权配置，请稍后重试');
   app.openLink({ url });
 });
 

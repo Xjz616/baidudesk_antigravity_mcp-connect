@@ -1,5 +1,6 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { SSEClientTransport } from '@modelcontextprotocol/sdk/client/sse.js';
+import { DEFAULT_SSE_ENDPOINT, redactCredentials } from './settings.mjs';
 
 export const CLOUD_TOOL_DEFS = [
   {
@@ -51,9 +52,9 @@ export const CLOUD_TOOL_DEFS = [
           description: '分享文件 ID 的严格 JSON 字符串数组，例如 \'["111","222"]\'',
         },
         period: { type: 'number', description: '有效期（天），默认 7', default: 7 },
-        pwd: { type: 'string', description: '4 位提取码（数字+小写字母），默认 1234', default: '1234' },
+        pwd: { type: 'string', description: '4 位提取码（数字或小写字母）', pattern: '^[a-z0-9]{4}$' },
       },
-      required: ['fsid_list'],
+      required: ['fsid_list', 'pwd'],
     },
   },
 ];
@@ -78,6 +79,9 @@ export class SseBridgeManager {
     }
     if (!endpoint) {
       throw new Error('未配置 SSE 端点地址');
+    }
+    if (this.settingsStore.antigravityDir && endpoint !== DEFAULT_SSE_ENDPOINT) {
+      throw new Error('Codex 仅允许使用百度网盘官方 SSE 端点');
     }
     const sep = endpoint.includes('?') ? '&' : '?';
     return `${endpoint}${sep}access_token=${encodeURIComponent(token)}`;
@@ -130,6 +134,19 @@ export class SseBridgeManager {
 
   async callRemoteTool(name, args = {}) {
     const client = await this.ensureConnected();
+    if (name === 'file_upload_by_text') {
+      // 先协商名称，避免写操作失败后换名称重试，导致重复上传。
+      const { tools } = await client.listTools();
+      if (tools.some((tool) => tool.name === 'file_upload_by_content')) {
+        name = 'file_upload_by_content';
+      }
+    }
+    if (name === 'file_sharelink_set') {
+      if (typeof args.pwd !== 'string' || !/^[a-z0-9]{4}$/.test(args.pwd)) {
+        throw new Error('分享链接需要 4 位提取码，仅限数字或小写字母');
+      }
+      args = { period: 7, ...args };
+    }
     return client.callTool({ name, arguments: args });
   }
 
@@ -144,7 +161,7 @@ export class SseBridgeManager {
     } catch (err) {
       return {
         ok: false,
-        error: err?.message || String(err),
+        error: redactCredentials(err?.message || err, this.settingsStore.getEffectiveToken()),
       };
     }
   }

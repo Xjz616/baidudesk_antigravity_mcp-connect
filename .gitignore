@@ -5,3 +5,16 @@ node_modules/
 *.tmp
 .DS_Store
 Thumbs.db
+
+# 本机凭证、下载任务、备份和发布产物
+settings.json
+settings.json.*
+pull-tasks.json
+pull-tasks.json.*
+credentials.json
+*.pem
+*.key
+*.pfx
+*.bak
+*.zip
+*.tgz

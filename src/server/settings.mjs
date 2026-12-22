@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
+// 百度公开的个人体验 OAuth 应用标识，来源 https://github.com/baidu-netdisk/mcp
 export const DEFAULT_OAUTH_CLIENT_ID = 'QHOuRXiepJBMjtk0esLhrPoNlQyYd0mF';
 export const DEFAULT_SSE_ENDPOINT = 'https://mcp-pan.baidu.com/sse';
 export const DEFAULT_REMOTE_DIR = '/来自：mcp_server';
@@ -26,7 +27,7 @@ export const DEFAULT_SETTINGS = {
 
 /**
  * 解析持久化数据目录：
- * 优先级：--data-dir 参数 > PLUGIN_DATA 环境变量 > ~/.gemini/config/plugin-data/baidu-netdisk
+ * 优先级：--data-dir 参数 > PLUGIN_DATA 环境变量 > 对应客户端的默认目录
  */
 export function resolveDataDir(argv = process.argv, env = process.env) {
   let cliDir = '';
@@ -48,7 +49,14 @@ export function resolveDataDir(argv = process.argv, env = process.env) {
   if (envDir && !envDir.includes('${')) {
     return path.resolve(envDir);
   }
+  if (argv.includes('--codex')) {
+    return path.join(env.CODEX_HOME || path.join(os.homedir(), '.codex'), 'baidu-netdisk');
+  }
   return path.join(os.homedir(), '.gemini', 'config', 'plugin-data', 'baidu-netdisk');
+}
+
+export function desktopDataDir(home = os.homedir()) {
+  return path.join(home, '.gemini', 'antigravity', 'plugin_data', 'baidu-netdisk');
 }
 
 /**
@@ -67,10 +75,15 @@ export function normalizeRemoteDir(raw) {
  * 脱敏展示 Access Token，避免任何日志或响应泄露明文凭证
  */
 export function maskToken(token) {
-  const clean = String(token || '').trim();
-  if (!clean) return '';
-  if (clean.length <= 8) return '****';
-  return `${clean.slice(0, 4)}****${clean.slice(-4)}`;
+  return String(token || '').trim() ? '****' : '';
+}
+
+export function redactCredentials(message, token) {
+  let text = String(message);
+  if (token) {
+    text = text.replaceAll(encodeURIComponent(token), '****').replaceAll(token, '****');
+  }
+  return text.replace(/((?:access_token|refresh_token|client_secret)=)[^&\s#]+/gi, '$1****');
 }
 
 function clampInt(val, min, max, fallback) {
@@ -80,7 +93,8 @@ function clampInt(val, min, max, fallback) {
 }
 
 export class SettingsStore {
-  constructor(dataDir = resolveDataDir()) {
+  constructor(dataDir = resolveDataDir(), { antigravityDir } = {}) {
+    this.antigravityDir = antigravityDir;
     this.dataDir = path.resolve(dataDir);
     this.filePath = path.join(this.dataDir, 'settings.json');
     this.settings = { ...DEFAULT_SETTINGS };
@@ -162,7 +176,7 @@ export class SettingsStore {
     next.updatedAt = new Date().toISOString();
     fs.mkdirSync(this.dataDir, { recursive: true });
     const tmpPath = path.join(this.dataDir, `settings.json.tmp.${process.pid}.${Date.now()}`);
-    fs.writeFileSync(tmpPath, JSON.stringify(next, null, 2), 'utf8');
+    fs.writeFileSync(tmpPath, JSON.stringify(next, null, 2), { mode: 0o600, flag: 'wx' });
     fs.renameSync(tmpPath, this.filePath);
     if (process.platform !== 'win32') {
       try {
@@ -179,16 +193,25 @@ export class SettingsStore {
     return this.save({ accessToken: '' });
   }
 
-  getEffectiveToken(env = process.env) {
+  // 只在需要时读取桌面端授权。不要合并到 this.settings，否则保存偏好时会复制凭证。
+  #credential(env) {
     const saved = String(this.settings.accessToken || '').trim();
-    if (saved) return saved;
-    return String(env.BAIDU_NETDISK_ACCESS_TOKEN || '').trim();
+    if (saved) return { token: saved, source: 'settings' };
+    const fromEnv = String(env.BAIDU_NETDISK_ACCESS_TOKEN || '').trim();
+    if (fromEnv) return { token: fromEnv, source: 'env' };
+    if (this.antigravityDir) {
+      const token = new SettingsStore(this.antigravityDir).settings.accessToken;
+      if (token) return { token, source: 'antigravity' };
+    }
+    return { token: '', source: 'none' };
+  }
+
+  getEffectiveToken(env = process.env) {
+    return this.#credential(env).token;
   }
 
   getTokenSource(env = process.env) {
-    if (String(this.settings.accessToken || '').trim()) return 'settings';
-    if (String(env.BAIDU_NETDISK_ACCESS_TOKEN || '').trim()) return 'env';
-    return 'none';
+    return this.#credential(env).source;
   }
 
   getOAuthAuthorizeUrl() {
@@ -197,11 +220,11 @@ export class SettingsStore {
   }
 
   getPublicSettings(env = process.env) {
-    const effective = this.getEffectiveToken(env);
+    const { token, source } = this.#credential(env);
     return {
-      hasToken: Boolean(effective),
-      tokenMasked: maskToken(effective),
-      tokenSource: this.getTokenSource(env),
+      hasToken: Boolean(token),
+      tokenMasked: maskToken(token),
+      tokenSource: source,
       defaultRemoteDir: this.settings.defaultRemoteDir,
       chunkSizeMB: this.settings.chunkSizeMB,
       maxRetries: this.settings.maxRetries,

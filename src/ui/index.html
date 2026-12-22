@@ -146,12 +146,12 @@
 
         <div class="field">
           <label for="input-client-download-dir">百度网盘桌面端固定本地下载目录</label>
-          <input id="input-client-download-dir" type="text" placeholder="例如 D:\BaiduNetdiskDownload" />
+          <input id="input-client-download-dir" type="text" placeholder="请输入桌面客户端的下载目录绝对路径" />
           <span class="hint">用于自动扫描并搬运客户端下载完成的大文件（自动跳过 .baiduyun.p.downloading 临时文件）</span>
         </div>
 
         <div class="row" style="justify-content:space-between;">
-          <span class="hint">配置保存在独立持久化目录，Antigravity 更新不会清除。</span>
+          <span class="hint">配置保存在插件数据目录。清除本地凭证后，仍可使用环境变量或已有的 Antigravity 授权。</span>
           <button id="btn-save" class="btn primary">保存设置</button>
         </div>
       </div>
@@ -175,7 +175,7 @@
 
         <div class="row" style="justify-content:space-between;">
           <div class="input-group" style="flex:1;min-width:240px;">
-            <input id="input-workspace-dir" type="text" placeholder="输入目标本地工作目录，如 e:\Antigravity workspace\work" style="padding:7px 10px;border-radius:7px;border:1px solid var(--border-primary);background:var(--bg-primary);color:var(--text-primary);" />
+            <input id="input-workspace-dir" type="text" placeholder="请输入目标工作目录的绝对路径" style="padding:7px 10px;border-radius:7px;border:1px solid var(--border-primary);background:var(--bg-primary);color:var(--text-primary);" />
           </div>
           <button id="btn-smart-pull-selected" class="btn primary">智能拉取到工作目录 (<span id="selected-count">0</span>)</button>
         </div>
@@ -222,7 +222,7 @@
           <div id="diag-settings-path" class="mono">-</div>
         </div>
         <div class="hint">
-          本插件安装于用户全局配置目录 <code>~/.gemini/config/plugins/baidu-netdisk</code>，配置数据独立存放于 <code>PLUGIN_DATA</code>，不依赖外部 Python 环境，Antigravity 客户端或 CLI 更新不会覆盖插件与设置。
+          插件由 Node.js 运行。设置和下载任务保存在上方数据目录，更新插件时无需重新配置。
         </div>
       </div>
 

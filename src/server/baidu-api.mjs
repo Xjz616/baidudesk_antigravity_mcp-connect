@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
-import { DEFAULT_REMOTE_DIR, normalizeRemoteDir } from './settings.mjs';
+import { DEFAULT_REMOTE_DIR, normalizeRemoteDir, redactCredentials } from './settings.mjs';
 
 const ERRNO_MESSAGES = {
   '-1': '没有权限或参数错误',
@@ -13,6 +13,7 @@ const ERRNO_MESSAGES = {
   '-9': '目标文件或目录不存在',
   '-10': '云端网盘容量不足',
   '2': '请求参数错误',
+  '110': 'Access Token 无效，请重新授权',
   '111': 'Access Token 已过期，请在可视化设置中重新获取并保存',
   '31023': '输入参数错误',
   '31024': '没有访问权限',
@@ -51,14 +52,16 @@ export class BaiduNetdiskClient {
     try {
       data = JSON.parse(text);
     } catch {
-      throw new BaiduApiError(`百度接口返回非 JSON 响应 (HTTP ${res.status}): ${text.slice(0, 200)}`);
+      throw new BaiduApiError(`百度接口返回非 JSON 响应 (HTTP ${res.status})`);
+    }
+    // 部分 OAuth 失败以 HTTP 200 和 error_code 返回。
+    const errno = Number(data?.errno) || Number(data?.error_code);
+    if (Number.isFinite(errno) && errno !== 0) {
+      throw new BaiduApiError(formatBaiduErrno(errno, data.errmsg || data.error_msg), errno, data);
     }
     if (!res.ok) {
       const msg = data?.error_msg || data?.errmsg || `HTTP ${res.status}`;
       throw new BaiduApiError(msg, data?.errno ?? res.status, data);
-    }
-    if (data && typeof data.errno === 'number' && data.errno !== 0) {
-      throw new BaiduApiError(formatBaiduErrno(data.errno, data.errmsg), data.errno, data);
     }
     return data;
   }
@@ -353,7 +356,7 @@ export class BaiduNetdiskClient {
         if (!uploaded) {
           return {
             status: 'error',
-            message: `分片 ${i} 上传失败: ${lastErr?.message || '未知错误'}`,
+            message: `分片 ${i} 上传失败: ${redactCredentials(lastErr?.message || '未知错误', accessToken)}`,
           };
         }
       }

@@ -17314,7 +17314,13 @@ function resolveDataDir(argv = process.argv, env = process.env) {
   if (envDir && !envDir.includes("${")) {
     return path.resolve(envDir);
   }
+  if (argv.includes("--codex")) {
+    return path.join(env.CODEX_HOME || path.join(os.homedir(), ".codex"), "baidu-netdisk");
+  }
   return path.join(os.homedir(), ".gemini", "config", "plugin-data", "baidu-netdisk");
+}
+function desktopDataDir(home = os.homedir()) {
+  return path.join(home, ".gemini", "antigravity", "plugin_data", "baidu-netdisk");
 }
 function normalizeRemoteDir(raw) {
   let dir = String(raw || "").trim();
@@ -17325,18 +17331,23 @@ function normalizeRemoteDir(raw) {
   return dir;
 }
 function maskToken(token) {
-  const clean = String(token || "").trim();
-  if (!clean) return "";
-  if (clean.length <= 8) return "****";
-  return `${clean.slice(0, 4)}****${clean.slice(-4)}`;
+  return String(token || "").trim() ? "****" : "";
+}
+function redactCredentials(message, token) {
+  let text = String(message);
+  if (token) {
+    text = text.replaceAll(encodeURIComponent(token), "****").replaceAll(token, "****");
+  }
+  return text.replace(/((?:access_token|refresh_token|client_secret)=)[^&\s#]+/gi, "$1****");
 }
 function clampInt(val, min, max, fallback) {
   const num = Number(val);
   if (!Number.isFinite(num)) return fallback;
   return Math.min(max, Math.max(min, Math.round(num)));
 }
-var SettingsStore = class {
-  constructor(dataDir = resolveDataDir()) {
+var SettingsStore = class _SettingsStore {
+  constructor(dataDir = resolveDataDir(), { antigravityDir } = {}) {
+    this.antigravityDir = antigravityDir;
     this.dataDir = path.resolve(dataDir);
     this.filePath = path.join(this.dataDir, "settings.json");
     this.settings = { ...DEFAULT_SETTINGS };
@@ -17415,7 +17426,7 @@ var SettingsStore = class {
     next.updatedAt = (/* @__PURE__ */ new Date()).toISOString();
     fs.mkdirSync(this.dataDir, { recursive: true });
     const tmpPath = path.join(this.dataDir, `settings.json.tmp.${process.pid}.${Date.now()}`);
-    fs.writeFileSync(tmpPath, JSON.stringify(next, null, 2), "utf8");
+    fs.writeFileSync(tmpPath, JSON.stringify(next, null, 2), { mode: 384, flag: "wx" });
     fs.renameSync(tmpPath, this.filePath);
     if (process.platform !== "win32") {
       try {
@@ -17429,26 +17440,34 @@ var SettingsStore = class {
   clearToken() {
     return this.save({ accessToken: "" });
   }
-  getEffectiveToken(env = process.env) {
+  // 只在需要时读取桌面端授权。不要合并到 this.settings，否则保存偏好时会复制凭证。
+  #credential(env) {
     const saved = String(this.settings.accessToken || "").trim();
-    if (saved) return saved;
-    return String(env.BAIDU_NETDISK_ACCESS_TOKEN || "").trim();
+    if (saved) return { token: saved, source: "settings" };
+    const fromEnv = String(env.BAIDU_NETDISK_ACCESS_TOKEN || "").trim();
+    if (fromEnv) return { token: fromEnv, source: "env" };
+    if (this.antigravityDir) {
+      const token = new _SettingsStore(this.antigravityDir).settings.accessToken;
+      if (token) return { token, source: "antigravity" };
+    }
+    return { token: "", source: "none" };
+  }
+  getEffectiveToken(env = process.env) {
+    return this.#credential(env).token;
   }
   getTokenSource(env = process.env) {
-    if (String(this.settings.accessToken || "").trim()) return "settings";
-    if (String(env.BAIDU_NETDISK_ACCESS_TOKEN || "").trim()) return "env";
-    return "none";
+    return this.#credential(env).source;
   }
   getOAuthAuthorizeUrl() {
     const clientId = encodeURIComponent(this.settings.oauthClientId || DEFAULT_OAUTH_CLIENT_ID);
     return `https://openapi.baidu.com/oauth/2.0/authorize?response_type=token&client_id=${clientId}&redirect_uri=oob&scope=basic,netdisk`;
   }
   getPublicSettings(env = process.env) {
-    const effective = this.getEffectiveToken(env);
+    const { token, source } = this.#credential(env);
     return {
-      hasToken: Boolean(effective),
-      tokenMasked: maskToken(effective),
-      tokenSource: this.getTokenSource(env),
+      hasToken: Boolean(token),
+      tokenMasked: maskToken(token),
+      tokenSource: source,
       defaultRemoteDir: this.settings.defaultRemoteDir,
       chunkSizeMB: this.settings.chunkSizeMB,
       maxRetries: this.settings.maxRetries,
@@ -17478,6 +17497,7 @@ var ERRNO_MESSAGES = {
   "-9": "\u76EE\u6807\u6587\u4EF6\u6216\u76EE\u5F55\u4E0D\u5B58\u5728",
   "-10": "\u4E91\u7AEF\u7F51\u76D8\u5BB9\u91CF\u4E0D\u8DB3",
   "2": "\u8BF7\u6C42\u53C2\u6570\u9519\u8BEF",
+  "110": "Access Token \u65E0\u6548\uFF0C\u8BF7\u91CD\u65B0\u6388\u6743",
   "111": "Access Token \u5DF2\u8FC7\u671F\uFF0C\u8BF7\u5728\u53EF\u89C6\u5316\u8BBE\u7F6E\u4E2D\u91CD\u65B0\u83B7\u53D6\u5E76\u4FDD\u5B58",
   "31023": "\u8F93\u5165\u53C2\u6570\u9519\u8BEF",
   "31024": "\u6CA1\u6709\u8BBF\u95EE\u6743\u9650",
@@ -17512,14 +17532,15 @@ var BaiduNetdiskClient = class {
     try {
       data = JSON.parse(text);
     } catch {
-      throw new BaiduApiError(`\u767E\u5EA6\u63A5\u53E3\u8FD4\u56DE\u975E JSON \u54CD\u5E94 (HTTP ${res.status}): ${text.slice(0, 200)}`);
+      throw new BaiduApiError(`\u767E\u5EA6\u63A5\u53E3\u8FD4\u56DE\u975E JSON \u54CD\u5E94 (HTTP ${res.status})`);
+    }
+    const errno = Number(data?.errno) || Number(data?.error_code);
+    if (Number.isFinite(errno) && errno !== 0) {
+      throw new BaiduApiError(formatBaiduErrno(errno, data.errmsg || data.error_msg), errno, data);
     }
     if (!res.ok) {
       const msg = data?.error_msg || data?.errmsg || `HTTP ${res.status}`;
       throw new BaiduApiError(msg, data?.errno ?? res.status, data);
-    }
-    if (data && typeof data.errno === "number" && data.errno !== 0) {
-      throw new BaiduApiError(formatBaiduErrno(data.errno, data.errmsg), data.errno, data);
     }
     return data;
   }
@@ -17788,7 +17809,7 @@ var BaiduNetdiskClient = class {
         if (!uploaded) {
           return {
             status: "error",
-            message: `\u5206\u7247 ${i} \u4E0A\u4F20\u5931\u8D25: ${lastErr?.message || "\u672A\u77E5\u9519\u8BEF"}`
+            message: `\u5206\u7247 ${i} \u4E0A\u4F20\u5931\u8D25: ${redactCredentials(lastErr?.message || "\u672A\u77E5\u9519\u8BEF", accessToken)}`
           };
         }
       }
@@ -18276,7 +18297,7 @@ var PullManager = class {
         } catch (err) {
           smallResult.failed.push({
             remote_path: file.remote_path,
-            error: err?.message || String(err)
+            error: redactCredentials(err?.message || err, token)
           });
         }
       }
@@ -20962,9 +20983,9 @@ var CLOUD_TOOL_DEFS = [
           description: `\u5206\u4EAB\u6587\u4EF6 ID \u7684\u4E25\u683C JSON \u5B57\u7B26\u4E32\u6570\u7EC4\uFF0C\u4F8B\u5982 '["111","222"]'`
         },
         period: { type: "number", description: "\u6709\u6548\u671F\uFF08\u5929\uFF09\uFF0C\u9ED8\u8BA4 7", default: 7 },
-        pwd: { type: "string", description: "4 \u4F4D\u63D0\u53D6\u7801\uFF08\u6570\u5B57+\u5C0F\u5199\u5B57\u6BCD\uFF09\uFF0C\u9ED8\u8BA4 1234", default: "1234" }
+        pwd: { type: "string", description: "4 \u4F4D\u63D0\u53D6\u7801\uFF08\u6570\u5B57\u6216\u5C0F\u5199\u5B57\u6BCD\uFF09", pattern: "^[a-z0-9]{4}$" }
       },
-      required: ["fsid_list"]
+      required: ["fsid_list", "pwd"]
     }
   }
 ];
@@ -20987,6 +21008,9 @@ var SseBridgeManager = class {
     }
     if (!endpoint) {
       throw new Error("\u672A\u914D\u7F6E SSE \u7AEF\u70B9\u5730\u5740");
+    }
+    if (this.settingsStore.antigravityDir && endpoint !== DEFAULT_SSE_ENDPOINT) {
+      throw new Error("Codex \u4EC5\u5141\u8BB8\u4F7F\u7528\u767E\u5EA6\u7F51\u76D8\u5B98\u65B9 SSE \u7AEF\u70B9");
     }
     const sep = endpoint.includes("?") ? "&" : "?";
     return `${endpoint}${sep}access_token=${encodeURIComponent(token)}`;
@@ -21037,6 +21061,18 @@ var SseBridgeManager = class {
   }
   async callRemoteTool(name, args = {}) {
     const client = await this.ensureConnected();
+    if (name === "file_upload_by_text") {
+      const { tools } = await client.listTools();
+      if (tools.some((tool) => tool.name === "file_upload_by_content")) {
+        name = "file_upload_by_content";
+      }
+    }
+    if (name === "file_sharelink_set") {
+      if (typeof args.pwd !== "string" || !/^[a-z0-9]{4}$/.test(args.pwd)) {
+        throw new Error("\u5206\u4EAB\u94FE\u63A5\u9700\u8981 4 \u4F4D\u63D0\u53D6\u7801\uFF0C\u4EC5\u9650\u6570\u5B57\u6216\u5C0F\u5199\u5B57\u6BCD");
+      }
+      args = { period: 7, ...args };
+    }
     return client.callTool({ name, arguments: args });
   }
   async testConnection() {
@@ -21050,7 +21086,7 @@ var SseBridgeManager = class {
     } catch (err) {
       return {
         ok: false,
-        error: err?.message || String(err)
+        error: redactCredentials(err?.message || err, this.settingsStore.getEffectiveToken())
       };
     }
   }
@@ -21245,7 +21281,7 @@ var MODEL_TOOL_DEFS = [
       properties: {
         filelist: {
           description: '\u64CD\u4F5C\u5217\u8868\uFF1A[{"path":"/src.txt","dest":"/target","newname":"src.txt"}]',
-          oneOf: [{ type: "string" }, { type: "array" }]
+          oneOf: [{ type: "string" }, { type: "array", items: { type: "object" } }]
         },
         async: { type: "number", description: "0 \u540C\u6B65\uFF0C1 \u81EA\u9002\u5E94\uFF08\u9ED8\u8BA4\uFF09\uFF0C2 \u5F02\u6B65", default: 1 },
         ondup: { type: "string", description: "fail | newcopy | overwrite | skip", default: "newcopy" }
@@ -21261,7 +21297,7 @@ var MODEL_TOOL_DEFS = [
       properties: {
         filelist: {
           description: '\u64CD\u4F5C\u5217\u8868\uFF1A[{"path":"/src.txt","dest":"/target","newname":"src.txt"}]',
-          oneOf: [{ type: "string" }, { type: "array" }]
+          oneOf: [{ type: "string" }, { type: "array", items: { type: "object" } }]
         },
         async: { type: "number", description: "0 \u540C\u6B65\uFF0C1 \u81EA\u9002\u5E94\uFF08\u9ED8\u8BA4\uFF09\uFF0C2 \u5F02\u6B65", default: 1 },
         ondup: { type: "string", description: "fail | newcopy | overwrite | skip", default: "fail" }
@@ -21277,7 +21313,7 @@ var MODEL_TOOL_DEFS = [
       properties: {
         filelist: {
           description: '\u64CD\u4F5C\u5217\u8868\uFF1A[{"path":"/old.txt","newname":"new.txt"}]',
-          oneOf: [{ type: "string" }, { type: "array" }]
+          oneOf: [{ type: "string" }, { type: "array", items: { type: "object" } }]
         },
         async: { type: "number", description: "0 \u540C\u6B65\uFF0C1 \u81EA\u9002\u5E94\uFF08\u9ED8\u8BA4\uFF09\uFF0C2 \u5F02\u6B65", default: 1 },
         ondup: { type: "string", description: "fail | newcopy | overwrite | skip", default: "newcopy" }
@@ -21447,20 +21483,35 @@ var APP_ONLY_TOOL_DEFS = [
   }
 ];
 function createBaiduNetdiskServer({
+  codex = process.argv.includes("--codex"),
   dataDir = resolveDataDir(),
   apiClient = new BaiduNetdiskClient()
 } = {}) {
-  const settingsStore = new SettingsStore(dataDir);
+  const settingsStore = new SettingsStore(dataDir, {
+    antigravityDir: codex ? desktopDataDir() : void 0
+  });
   const taskStore = new PullTaskStore(dataDir);
   const pullManager = new PullManager({ settingsStore, apiClient, taskStore });
   const sseBridge = new SseBridgeManager(settingsStore);
   const server = new Server(
-    { name: "baidu-netdisk", version: "1.1.0" },
+    { name: "baidu-netdisk", version: "1.2.0" },
     { capabilities: { tools: {}, resources: {} } }
   );
   const cloudToolNames = new Set(CLOUD_TOOL_DEFS.map((t) => t.name));
+  function supportsApp() {
+    if (!codex) return true;
+    const ui = server.getClientCapabilities()?.extensions?.["io.modelcontextprotocol/ui"];
+    return Boolean(ui?.mimeTypes?.includes(SETTINGS_APP_MIME));
+  }
+  function textSettings() {
+    const { hasToken, tokenSource, settingsFilePath, oauthAuthorizeUrl, enableSseBridge } = settingsStore.getPublicSettings();
+    const status = hasToken ? `\u5DF2\u914D\u7F6E\u6388\u6743\uFF0C\u6765\u6E90\u4E3A ${tokenSource}\u3002\u53EF\u8C03\u7528 get_quota \u9A8C\u8BC1\u3002` : "\u5C1A\u672A\u6388\u6743\u3002";
+    const help = `\u53EF\u5728 Antigravity \u91CD\u65B0\u6388\u6743\uFF0C\u6216\u901A\u8FC7 ${oauthAuthorizeUrl} \u6388\u6743\u540E\uFF0C\u5728\u672C\u673A ${settingsFilePath} \u7684 accessToken \u5B57\u6BB5\u4FDD\u5B58\u51ED\u8BC1\u3002\u8BF7\u52FF\u628A\u51ED\u8BC1\u6216\u56DE\u8C03\u5730\u5740\u53D1\u5230\u5BF9\u8BDD\u4E2D\u3002`;
+    return okResult(status + help, { hasToken, tokenSource, settingsFilePath, enableSseBridge });
+  }
   function buildAppStatePayload(extra = {}) {
     return {
+      officialSseOnly: codex,
       settings: settingsStore.getPublicSettings(),
       pullTasks: taskStore.listTasks(),
       localTools: MODEL_TOOL_DEFS.filter((t) => t.name !== "open_baidu_netdisk_settings").map((t) => ({
@@ -21475,6 +21526,7 @@ function createBaiduNetdiskServer({
       ...extra
     };
   }
+  server.setRequestHandler(ListResourceTemplatesRequestSchema, async () => ({ resourceTemplates: [] }));
   server.setRequestHandler(ListResourcesRequestSchema, async () => ({
     resources: [
       {
@@ -21502,18 +21554,31 @@ function createBaiduNetdiskServer({
     };
   });
   server.setRequestHandler(ListToolsRequestSchema, async () => {
+    if (codex) settingsStore.load();
     const cloudDefs = settingsStore.settings.enableSseBridge ? CLOUD_TOOL_DEFS : [];
+    const ui = supportsApp();
+    const modelDefs = MODEL_TOOL_DEFS.map((tool) => {
+      if (!codex || tool.name !== "open_baidu_netdisk_settings") return tool;
+      const { _meta, ...base } = tool;
+      if (ui) return { ...base, _meta: { ui: _meta.ui } };
+      return { ...base, description: "\u67E5\u770B\u767E\u5EA6\u7F51\u76D8\u6388\u6743\u72B6\u6001\u3001\u914D\u7F6E\u6587\u4EF6\u4F4D\u7F6E\u548C\u672C\u673A\u6388\u6743\u6B65\u9AA4\u3002" };
+    });
     return {
-      tools: [...MODEL_TOOL_DEFS, ...cloudDefs, ...APP_ONLY_TOOL_DEFS]
+      tools: [...modelDefs, ...cloudDefs, ...ui ? APP_ONLY_TOOL_DEFS : []]
     };
   });
   server.setRequestHandler(CallToolRequestSchema, async (request) => {
     const name = request.params.name;
     const args = request.params.arguments || {};
     try {
+      if (codex) settingsStore.load();
+      if (!supportsApp()) {
+        if (name === "open_baidu_netdisk_settings") return textSettings();
+        if (name.startsWith("app_")) return errResult("\u6B64\u5DE5\u5177\u4EC5\u4F9B MCP App \u4F7F\u7528\u3002");
+      }
       if (name === "open_baidu_netdisk_settings") {
         const publicSettings = settingsStore.getPublicSettings();
-        const statusSummary = publicSettings.hasToken ? `\u5DF2\u914D\u7F6E Access Token\uFF08\u6765\u6E90\uFF1A${publicSettings.tokenSource}\uFF0C\u63A9\u7801\uFF1A${publicSettings.tokenMasked}\uFF09` : "\u5C1A\u672A\u914D\u7F6E Access Token\uFF0C\u8BF7\u5728\u53F3\u4FA7/\u5168\u9875\u53EF\u89C6\u5316\u754C\u9762\u4E2D\u70B9\u51FB\u300C\u53D1\u8D77\u767E\u5EA6\u6388\u6743\u300D\u83B7\u53D6\u5E76\u4FDD\u5B58\u3002";
+        const statusSummary = publicSettings.hasToken ? `\u5DF2\u914D\u7F6E Access Token\uFF08\u6765\u6E90\uFF1A${publicSettings.tokenSource}\uFF09` : "\u5C1A\u672A\u914D\u7F6E Access Token\uFF0C\u8BF7\u5728\u53F3\u4FA7/\u5168\u9875\u53EF\u89C6\u5316\u754C\u9762\u4E2D\u70B9\u51FB\u300C\u53D1\u8D77\u767E\u5EA6\u6388\u6743\u300D\u83B7\u53D6\u5E76\u4FDD\u5B58\u3002";
         return okResult(
           `\u5DF2\u6253\u5F00\u767E\u5EA6\u7F51\u76D8\u53EF\u89C6\u5316\u8BBE\u7F6E\u754C\u9762\u3002${statusSummary}`,
           buildAppStatePayload({ initialTab: args.tab || "settings" })
@@ -21525,6 +21590,9 @@ function createBaiduNetdiskServer({
       }
       if (name === "app_save_settings") {
         const patch = { ...args };
+        if (codex && patch.sseEndpoint && patch.sseEndpoint !== DEFAULT_SSE_ENDPOINT) {
+          return errResult("Codex \u4EC5\u5141\u8BB8\u4F7F\u7528\u767E\u5EA6\u7F51\u76D8\u5B98\u65B9 SSE \u7AEF\u70B9");
+        }
         if (typeof patch.accessToken === "string" && !patch.accessToken.trim()) {
           delete patch.accessToken;
         }
@@ -21696,7 +21764,9 @@ function createBaiduNetdiskServer({
           return errResult(`\u672A\u77E5\u5DE5\u5177: ${name}`);
       }
     } catch (err) {
-      return errResult(err?.message || String(err));
+      const message = err?.message || String(err);
+      const token = settingsStore.getEffectiveToken();
+      return errResult(redactCredentials(message, token));
     }
   });
   return {

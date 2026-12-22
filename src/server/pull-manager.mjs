@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { BaiduApiError } from './baidu-api.mjs';
-import { DEFAULT_CLOUD_QUEUE_ROOT, normalizeRemoteDir } from './settings.mjs';
+import { DEFAULT_CLOUD_QUEUE_ROOT, normalizeRemoteDir, redactCredentials } from './settings.mjs';
 
 const INCOMPLETE_SUFFIXES = [
   '.baiduyun.p.downloading',
@@ -416,7 +416,7 @@ export class PullManager {
         } catch (err) {
           smallResult.failed.push({
             remote_path: file.remote_path,
-            error: err?.message || String(err),
+              error: redactCredentials(err?.message || err, token),
           });
         }
       }

@@ -6,12 +6,13 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import {
   CallToolRequestSchema,
   ListResourcesRequestSchema,
+  ListResourceTemplatesRequestSchema,
   ListToolsRequestSchema,
   ReadResourceRequestSchema,
 } from '@modelcontextprotocol/sdk/types.js';
 import { BaiduNetdiskClient } from './baidu-api.mjs';
 import { PullManager, PullTaskStore } from './pull-manager.mjs';
-import { resolveDataDir, SettingsStore } from './settings.mjs';
+import { DEFAULT_SSE_ENDPOINT, desktopDataDir, redactCredentials, resolveDataDir, SettingsStore } from './settings.mjs';
 import { CLOUD_TOOL_DEFS, SseBridgeManager } from './sse-bridge.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -191,7 +192,7 @@ export const MODEL_TOOL_DEFS = [
       properties: {
         filelist: {
           description: '操作列表：[{"path":"/src.txt","dest":"/target","newname":"src.txt"}]',
-          oneOf: [{ type: 'string' }, { type: 'array' }],
+          oneOf: [{ type: 'string' }, { type: 'array', items: { type: 'object' } }],
         },
         async: { type: 'number', description: '0 同步，1 自适应（默认），2 异步', default: 1 },
         ondup: { type: 'string', description: 'fail | newcopy | overwrite | skip', default: 'newcopy' },
@@ -207,7 +208,7 @@ export const MODEL_TOOL_DEFS = [
       properties: {
         filelist: {
           description: '操作列表：[{"path":"/src.txt","dest":"/target","newname":"src.txt"}]',
-          oneOf: [{ type: 'string' }, { type: 'array' }],
+          oneOf: [{ type: 'string' }, { type: 'array', items: { type: 'object' } }],
         },
         async: { type: 'number', description: '0 同步，1 自适应（默认），2 异步', default: 1 },
         ondup: { type: 'string', description: 'fail | newcopy | overwrite | skip', default: 'fail' },
@@ -223,7 +224,7 @@ export const MODEL_TOOL_DEFS = [
       properties: {
         filelist: {
           description: '操作列表：[{"path":"/old.txt","newname":"new.txt"}]',
-          oneOf: [{ type: 'string' }, { type: 'array' }],
+          oneOf: [{ type: 'string' }, { type: 'array', items: { type: 'object' } }],
         },
         async: { type: 'number', description: '0 同步，1 自适应（默认），2 异步', default: 1 },
         ondup: { type: 'string', description: 'fail | newcopy | overwrite | skip', default: 'newcopy' },
@@ -398,23 +399,41 @@ export const APP_ONLY_TOOL_DEFS = [
 ];
 
 export function createBaiduNetdiskServer({
+  codex = process.argv.includes('--codex'),
   dataDir = resolveDataDir(),
   apiClient = new BaiduNetdiskClient(),
 } = {}) {
-  const settingsStore = new SettingsStore(dataDir);
+  const settingsStore = new SettingsStore(dataDir, {
+    antigravityDir: codex ? desktopDataDir() : undefined,
+  });
   const taskStore = new PullTaskStore(dataDir);
   const pullManager = new PullManager({ settingsStore, apiClient, taskStore });
   const sseBridge = new SseBridgeManager(settingsStore);
 
   const server = new Server(
-    { name: 'baidu-netdisk', version: '1.1.0' },
+    { name: 'baidu-netdisk', version: '1.2.0' },
     { capabilities: { tools: {}, resources: {} } }
   );
 
   const cloudToolNames = new Set(CLOUD_TOOL_DEFS.map((t) => t.name));
 
+  function supportsApp() {
+    if (!codex) return true;
+    const ui = server.getClientCapabilities()?.extensions?.['io.modelcontextprotocol/ui'];
+    return Boolean(ui?.mimeTypes?.includes(SETTINGS_APP_MIME));
+  }
+
+  function textSettings() {
+    const { hasToken, tokenSource, settingsFilePath, oauthAuthorizeUrl, enableSseBridge } =
+      settingsStore.getPublicSettings();
+    const status = hasToken ? `已配置授权，来源为 ${tokenSource}。可调用 get_quota 验证。` : '尚未授权。';
+    const help = `可在 Antigravity 重新授权，或通过 ${oauthAuthorizeUrl} 授权后，在本机 ${settingsFilePath} 的 accessToken 字段保存凭证。请勿把凭证或回调地址发到对话中。`;
+    return okResult(status + help, { hasToken, tokenSource, settingsFilePath, enableSseBridge });
+  }
+
   function buildAppStatePayload(extra = {}) {
     return {
+      officialSseOnly: codex,
       settings: settingsStore.getPublicSettings(),
       pullTasks: taskStore.listTasks(),
       localTools: MODEL_TOOL_DEFS.filter((t) => t.name !== 'open_baidu_netdisk_settings').map((t) => ({
@@ -430,6 +449,7 @@ export function createBaiduNetdiskServer({
     };
   }
 
+  server.setRequestHandler(ListResourceTemplatesRequestSchema, async () => ({ resourceTemplates: [] }));
   server.setRequestHandler(ListResourcesRequestSchema, async () => ({
     resources: [
       {
@@ -459,9 +479,17 @@ export function createBaiduNetdiskServer({
   });
 
   server.setRequestHandler(ListToolsRequestSchema, async () => {
+    if (codex) settingsStore.load();
     const cloudDefs = settingsStore.settings.enableSseBridge ? CLOUD_TOOL_DEFS : [];
+    const ui = supportsApp();
+    const modelDefs = MODEL_TOOL_DEFS.map((tool) => {
+      if (!codex || tool.name !== 'open_baidu_netdisk_settings') return tool;
+      const { _meta, ...base } = tool;
+      if (ui) return { ...base, _meta: { ui: _meta.ui } };
+      return { ...base, description: '查看百度网盘授权状态、配置文件位置和本机授权步骤。' };
+    });
     return {
-      tools: [...MODEL_TOOL_DEFS, ...cloudDefs, ...APP_ONLY_TOOL_DEFS],
+      tools: [...modelDefs, ...cloudDefs, ...(ui ? APP_ONLY_TOOL_DEFS : [])],
     };
   });
 
@@ -470,10 +498,15 @@ export function createBaiduNetdiskServer({
     const args = request.params.arguments || {};
 
     try {
+      if (codex) settingsStore.load();
+      if (!supportsApp()) {
+        if (name === 'open_baidu_netdisk_settings') return textSettings();
+        if (name.startsWith('app_')) return errResult('此工具仅供 MCP App 使用。');
+      }
       if (name === 'open_baidu_netdisk_settings') {
         const publicSettings = settingsStore.getPublicSettings();
         const statusSummary = publicSettings.hasToken
-          ? `已配置 Access Token（来源：${publicSettings.tokenSource}，掩码：${publicSettings.tokenMasked}）`
+          ? `已配置 Access Token（来源：${publicSettings.tokenSource}）`
           : '尚未配置 Access Token，请在右侧/全页可视化界面中点击「发起百度授权」获取并保存。';
         return okResult(
           `已打开百度网盘可视化设置界面。${statusSummary}`,
@@ -488,6 +521,9 @@ export function createBaiduNetdiskServer({
 
       if (name === 'app_save_settings') {
         const patch = { ...args };
+        if (codex && patch.sseEndpoint && patch.sseEndpoint !== DEFAULT_SSE_ENDPOINT) {
+          return errResult('Codex 仅允许使用百度网盘官方 SSE 端点');
+        }
         if (typeof patch.accessToken === 'string' && !patch.accessToken.trim()) {
           delete patch.accessToken;
         }
@@ -669,7 +705,9 @@ export function createBaiduNetdiskServer({
           return errResult(`未知工具: ${name}`);
       }
     } catch (err) {
-      return errResult(err?.message || String(err));
+      const message = err?.message || String(err);
+      const token = settingsStore.getEffectiveToken();
+      return errResult(redactCredentials(message, token));
     }
   });
 

@@ -14,7 +14,7 @@ import {
   resolveConflictTargetPath,
   resolveSafeLocalPath,
 } from '../src/server/pull-manager.mjs';
-import { maskToken, normalizeRemoteDir, SettingsStore } from '../src/server/settings.mjs';
+import { maskToken, normalizeRemoteDir, redactCredentials, SettingsStore } from '../src/server/settings.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, '..');
@@ -32,14 +32,15 @@ test('settings.mjs: 持久化读写、脱敏、环境变量兜底与清除', () 
     assert.equal(store.getTokenSource({ BAIDU_NETDISK_ACCESS_TOKEN: 'env_token_123456' }), 'env');
 
     const saved = store.save({
-      accessToken: 'my_secret_token_abcd1234',
+      accessToken: 'test-fixture',
       defaultRemoteDir: '来自：mcp_server/测试/',
       chunkSizeMB: 8,
       maxRetries: 4,
       enableSseBridge: false,
     });
     assert.equal(saved.hasToken, true);
-    assert.equal(saved.tokenMasked, 'my_s****1234');
+    assert.equal(saved.tokenMasked, '****');
+    assert.ok(!JSON.stringify(saved).includes('test-fixture'));
     assert.equal(saved.tokenSource, 'settings');
     assert.equal(saved.defaultRemoteDir, '/来自：mcp_server/测试');
     assert.equal(saved.chunkSizeMB, 8);
@@ -48,7 +49,7 @@ test('settings.mjs: 持久化读写、脱敏、环境变量兜底与清除', () 
 
     // 重新实例读取，验证持久化生效
     const reloaded = new SettingsStore(tmpDir);
-    assert.equal(reloaded.getEffectiveToken({}), 'my_secret_token_abcd1234');
+    assert.equal(reloaded.getEffectiveToken({}), 'test-fixture');
     assert.equal(reloaded.settings.chunkSizeMB, 8);
 
     const cleared = reloaded.clearToken();
@@ -59,6 +60,14 @@ test('settings.mjs: 持久化读写、脱敏、环境变量兜底与清除', () 
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
+});
+
+test('诊断信息移除访问凭证和编码后的参数，避免回显原始响应', async () => {
+  const token = 'sample+/value';
+  const raw = `${token} ${encodeURIComponent(token)} ?access_token=example&refresh_token=previous`;
+  assert.equal(redactCredentials(raw, token), '**** **** ?access_token=****&refresh_token=****');
+  const client = new BaiduNetdiskClient({ fetchImpl: async () => new Response(raw, { status: 502 }) });
+  await assert.rejects(client.getQuota(token), { message: '百度接口返回非 JSON 响应 (HTTP 502)' });
 });
 
 test('baidu-api.mjs: 小文件上传、多分片上传与秒传命中', async () => {
@@ -236,11 +245,11 @@ test('dist/server.mjs: MCP Stdio 端到端握手、UI 资源与设置持久化',
     const saveRes = await rpc(5, 'tools/call', {
       name: 'app_save_settings',
       arguments: {
-        accessToken: 'e2e_tok_987654321',
+        accessToken: 'e2e-fixture',
         chunkSizeMB: 16,
         directDownloadMaxMb: 80,
         localConflictStrategy: 'rename',
-        clientDownloadDir: 'D:\\BaiduNetdiskDownload',
+        clientDownloadDir: tmpDataDir,
         cloudQueueRoot: '/_custom_queue',
         clientMoveMode: 'copy',
       },
@@ -249,11 +258,12 @@ test('dist/server.mjs: MCP Stdio 端到端握手、UI 资源与设置持久化',
 
     const stateRes = await rpc(6, 'tools/call', { name: 'app_get_state', arguments: {} });
     assert.equal(stateRes.result.structuredContent.settings.hasToken, true);
-    assert.equal(stateRes.result.structuredContent.settings.tokenMasked, 'e2e_****4321');
+    assert.equal(stateRes.result.structuredContent.settings.tokenMasked, '****');
+    assert.ok(!JSON.stringify(stateRes).includes('e2e-fixture'));
     assert.equal(stateRes.result.structuredContent.settings.chunkSizeMB, 16);
     assert.equal(stateRes.result.structuredContent.settings.directDownloadMaxMb, 80);
     assert.equal(stateRes.result.structuredContent.settings.localConflictStrategy, 'rename');
-    assert.equal(stateRes.result.structuredContent.settings.clientDownloadDir, 'D:\\BaiduNetdiskDownload');
+    assert.equal(stateRes.result.structuredContent.settings.clientDownloadDir, tmpDataDir);
     assert.equal(stateRes.result.structuredContent.settings.cloudQueueRoot, '/_custom_queue');
     assert.equal(stateRes.result.structuredContent.settings.clientMoveMode, 'copy');
   } finally {
